@@ -329,3 +329,13 @@ def test_selfcite_stage_skipped_when_not_excluding(session):
     set_units(session, run.id, "scival")
     s = stages(session)["selfcite"]
     assert (s.state, s.summary) == ("done", "設定為不排除")
+
+
+def test_selfcite_stage_shown_for_citation_overview(session):
+    from app.db.settings_store import set_setting
+    set_setting(session, "self_citation_strategy", "scopus_co_exclude_self")
+    run = make_run(session)
+    session.get(Run, run.id).status = "running"
+    set_units(session, run.id, "selfcite")
+    s = stages(session)["selfcite"]
+    assert s.summary != "設定為不排除" and s.state == "active"

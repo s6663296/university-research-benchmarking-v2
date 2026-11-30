@@ -135,7 +135,7 @@ async def test_empty_ids_no_request(respx_mock):
 
 
 def test_strategy_ids():
-    assert set(STRATEGIES) == {"scival_pubset_ref", "scival_pubset", "none"}
+    assert set(STRATEGIES) == {"scival_pubset_ref", "scival_pubset", "scopus_co_exclude_self", "none"}
     assert get_strategy("scival_pubset_ref").ref_filter and not get_strategy("scival_pubset").ref_filter
     assert get_strategy("scival_pubset").in_set and not get_strategy("none").in_set
     with pytest.raises(KeyError):

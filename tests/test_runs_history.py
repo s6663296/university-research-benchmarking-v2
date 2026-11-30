@@ -74,7 +74,7 @@ async def test_run_records_api_usage_and_accumulates(session, session_factory, r
     await execute_run(run.id, session_factory, client)
     session.expire_all()
     usage = json.loads(session.get(Run, run.id).api_usage_json)
-    assert set(usage) == {"scopus", "abstract", "scival"}
+    assert set(usage) == {"scopus", "abstract", "scival", "citation_overview"}
     assert usage == {api: client.usage[api] for api in usage} and usage["scopus"] > 0 and usage["scival"] > 0
     # 重抓不走快取：用量累加在同一個分析上
     again = fake_client()
@@ -176,3 +176,12 @@ def test_numbers_close_gaps_right_after_delete_even_while_another_run_is_running
     text = client.get("/runs").text
     assert f'<span class="run-no">#2</span> <a href="/r/{third_uid}"' in text and "#3" not in text
     assert client.get(f"/r/{third_uid}", follow_redirects=False).headers["location"] == f"/runs/{third_id}"
+
+
+def test_history_shows_citation_overview_usage(client, web_done_run):
+    factory = client.app.state.session_factory
+    with factory() as s:
+        s.get(Run, web_done_run).api_usage_json = json.dumps(
+            {"scopus": 10, "abstract": 0, "scival": 5, "citation_overview": 48})
+        s.commit()
+    assert "Citation Overview" in client.get("/runs").text

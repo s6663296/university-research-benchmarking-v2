@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.models import Anomaly, Result, Run, RunPublication, RunUnit, Unit
 from app.db.settings_store import get_setting, set_setting
 from app.elsevier.client import ElsevierClient, ElsevierError
+from app.elsevier.citation_overview import CitationOverviewSelfCitations
 from app.elsevier.inset_selfcite import InSetSelfCitations
 from app.elsevier.ref_selfcite import RefSelfCitations
 from app.elsevier.quota import API_LABELS
@@ -104,6 +105,7 @@ def _write_notes(session: Session, run: Run, data_source: dict) -> None:
         scival_updated=updated,
         source="Scopus Search API、SciVal Publication Metrics API"
                + ("、Scopus Abstract Retrieval API（參考文獻）" if strategy.in_set else "")
+               + ("、Scopus Citation Overview API" if strategy.citation_overview else "")
                + (f"；SciVal 資料更新日 {updated}" if updated else ""),
         importance={i.id: importance_note(i) for i in INDICATORS},
         self_citation=strategy.label,
@@ -138,6 +140,7 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
             if only_unfinished and ru.eid_count is not None:
                 scopus_done.add(ru.id)
         strategy = get_strategy(run.self_citation_strategy)
+        period_from = run.period_from
         _, cite_range = scival_year_ranges(run.period_from, run.period_to, run.created_at.year)
         # 一次只處理幾個單位：全校分析時不會所有單位同時湧入，進度也會逐一完成而不是全部卡在半途。
         # 負載平衡時請求會分散到各組 Key 並行送出，同時處理的單位數也跟著乘上 Key 的組數
@@ -150,8 +153,11 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
     # 所以整批改用 cite_range，被引數與其他指標同一次請求。SciVal 逐篇指標忽略 includeSelfCitations，
     # 一律取含自我引用的數字，需要排除時再減去組內互引
     fetcher = MetricsFetcher(client, year_range=cite_range, include_self="true", use_cache=use_cache)
-    if not strategy.in_set:
+    if not strategy.excludes:
         in_set = None
+    elif strategy.citation_overview:   # 引用年從期間起始年到今年，總數另含之前與之後的引用
+        in_set = CitationOverviewSelfCitations(client, year_from=period_from, year_to=date.today().year,
+                                               use_cache=use_cache)
     elif strategy.ref_filter:
         in_set = RefSelfCitations(client, use_cache=use_cache)
     else:

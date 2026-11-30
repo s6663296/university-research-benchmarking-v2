@@ -15,6 +15,7 @@ from app.db.models import Anomaly, Run, RunUnit, Unit
 from app.db.settings_store import get_setting, set_setting
 from app.elsevier import affiliation
 from app.elsevier.client import ElsevierError, make_client
+from app.elsevier.selfcite import get_strategy, usable_strategy_id
 from app.funding.service import count_text, funding_notes, funding_table, money, run_colleges
 from app.mapping.parser import is_ncu
 from app.mapping.service import latest_version, units_of
@@ -162,8 +163,9 @@ async def _launch(request: Request, session: Session, cfg: RunConfig):
     if not settings.elsevier_api_key:
         return _form_page(request, session, cfg, "尚未設定 API Key，請到「設定」頁填寫", 400)
     client = make_client(settings, session)
-    try:
-        status = await client.check_connection()
+    strategy = get_strategy(usable_strategy_id(get_setting(session, "self_citation_strategy")))
+    try:   # 選了 Citation Overview 時，先確認至少一組 Key 開通，不要分析到一半才失敗
+        status = await client.check_connection(citation_overview=strategy.citation_overview)
         if status.ok:   # 校名互相包含的學校（台大與台科大）要先有 Scopus 機構代碼；已有的不重查
             unresolved = await affiliation.resolve(session, client, schools_needing_af_id(session))
     except ElsevierError as e:

@@ -7,6 +7,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import AiChartNote, AiSummary, Anomaly, Export, Result, Run, RunPublication, RunUnit
+from app.elsevier.quota import SHORT_LABELS
 from app.runs.renumber import renumber_runs
 from app.runs.scope import COMPARISON_LABELS, RunConfig
 from app.web.deps import get_session, render
@@ -16,7 +17,7 @@ from app.web.routes.runs import RUN_STATUS, get_run
 router = APIRouter()
 
 # 版本紀錄的「API 使用」欄，各 API 額度分開計算所以分開列
-USAGE_LABELS = {"scopus": "Scopus Search", "abstract": "Abstract Retrieval", "scival": "SciVal"}
+USAGE_LABELS = SHORT_LABELS
 RESUMABLE = {"interrupted", "stopped", "failed"}  # 未在背景執行、可從中斷處繼續的狀態
 
 

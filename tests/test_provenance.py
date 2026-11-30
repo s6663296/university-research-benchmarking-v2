@@ -117,3 +117,22 @@ async def test_mismatches_lists_changed_cells(session, done_run):
     session.commit()
     bad = Explainer(session, done_run.id).mismatches()
     assert [e.where for e in bad] == [(uid, "college", "fwci", "value")]
+
+
+async def test_citation_overview_run_says_self_citations_not_in_set(session, done_run):
+    import json
+
+    uid = unit_id(session, done_run, "中央")
+    pub = session.scalars(select(RunPublication).where(RunPublication.run_id == done_run.id,
+                                                       RunPublication.unit_id == uid)).first()
+    pub.metrics_json = json.dumps({**json.loads(pub.metrics_json), "self_citations": 2})
+    done_run.self_citation_strategy = "scopus_co_exclude_self"
+    session.commit()
+    from app.reports.provenance import _PAPER_CACHE
+    _PAPER_CACHE.clear()   # 直接改 JSON 不會換 id，快取看不出來；實際重新抓取會刪掉再新增
+    e = Explainer(session, done_run.id).cell(uid, "benchmark", "avg_citations", "value")
+    assert "（已扣除自我引用 2 次）" in e.substituted
+    done_run.self_citation_strategy = "scival_pubset_ref"
+    session.commit()
+    e = Explainer(session, done_run.id).cell(uid, "benchmark", "avg_citations", "value")
+    assert "（已扣除組內互引 2 次）" in e.substituted

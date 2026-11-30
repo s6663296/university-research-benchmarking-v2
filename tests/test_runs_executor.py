@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -301,3 +302,37 @@ async def test_old_results_recomputed_once_when_flagged(session, session_factory
     session.expire_all()
     assert result(session, run.id, "中央", "資訊管理學系", "benchmark", "total").value == Decimal("0.83")
     assert get_setting(session, "recompute_results") is False
+
+
+async def test_citation_overview_strategy_subtracts_self_citations(session, session_factory, respx_mock):
+    from tests.elsevier_fixtures import ids67
+
+    set_setting(session, "self_citation_strategy", "scopus_co_exclude_self")
+    run = make_run(session)
+    fake = FakeElsevier(co_self=dict.fromkeys(ids67()[0:20], 2))
+    fake.install(respx_mock)
+    await execute_run(run.id, session_factory, fake_client())
+    session.expire_all()
+    assert session.get(Run, run.id).status == "done"
+    pubs = [json.loads(p.metrics_json) for p in session.scalars(select(RunPublication).where(
+        RunPublication.run_id == run.id, RunPublication.unit_id == unit_of(session, "中央", "資訊管理學系").id))]
+    selfs = [p["self_citations"] for p in pubs if p.get("self_citations")]
+    assert selfs and set(selfs) == {2}
+    assert fake.abstract_calls == []
+    co = [c.request.url.params for c in respx_mock.calls if "/abstract/citations" in str(c.request.url)]
+    assert co and all(p["date"] == f"2021-{date.today().year}" for p in co)
+    notes = json.loads(session.get(Run, run.id).notes_json)
+    assert "Citation Overview" in notes["source"] and "Abstract Retrieval" not in notes["source"]
+    assert notes["self_citation"].startswith("排除自我引用：Scopus Citation Overview")
+
+
+async def test_citation_overview_denied_fails_unit_with_selfcite_prefix(session, session_factory, respx_mock):
+    from app.runs.executor import SELFCITE_ERROR
+
+    set_setting(session, "self_citation_strategy", "scopus_co_exclude_self")
+    run = make_run(session)
+    FakeElsevier(co_status=403).install(respx_mock)
+    await execute_run(run.id, session_factory, fake_client())
+    session.expire_all()
+    ru = run_unit(session, run.id, "中央", "資訊管理學系")
+    assert ru.status == "failed" and ru.error.startswith(SELFCITE_ERROR) and "Citation Overview" in ru.error

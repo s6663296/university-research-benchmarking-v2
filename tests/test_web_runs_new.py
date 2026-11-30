@@ -256,3 +256,11 @@ def test_create_blocked_when_school_has_no_exact_scopus_name(seeded, respx_mock)
     respx_mock.get(url__regex=AFFIL_URL).mock(return_value=httpx.Response(200, json={"search-results": {"entry": []}}))
     r = seeded.post("/runs", data={**FORM, "schools": ["台大", "台科"], "comparisons": ["benchmark"]})
     assert r.status_code == 400 and "請到「對標學校資料表」頁選擇機構代碼" in r.text and run_count(seeded) == 0
+
+
+def test_create_refused_when_no_key_has_citation_overview(seeded, respx_mock):
+    with seeded.app.state.session_factory() as session:
+        set_setting(session, "self_citation_strategy", "scopus_co_exclude_self")
+    FakeElsevier(co_status=403).install(respx_mock)
+    r = seeded.post("/runs", data=FORM)
+    assert r.status_code == 400 and "Citation Overview" in r.text and run_count(seeded) == 0

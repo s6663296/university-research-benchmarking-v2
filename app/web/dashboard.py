@@ -131,7 +131,7 @@ def _selfcite_stage(run: Run, rus: list[RunUnit], running: bool,
                     live: InSetSelfCitations | None = None) -> Stage:
     """SciVal 取完指標後，各單位減去組內互引；設定為不排除時略過。live：執行中的細部進度。"""
     href = f"/runs/{run.id}/fetch"
-    if not get_strategy(run.self_citation_strategy).in_set:
+    if not get_strategy(run.self_citation_strategy).excludes:
         return Stage("selfcite", SELFCITE_LABEL, "done", "設定為不排除", href)
     total = len(rus)
     finished = sum(1 for ru in rus if ru.status == "done")
