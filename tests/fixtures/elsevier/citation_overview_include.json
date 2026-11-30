@@ -1,0 +1,307 @@
+{
+ "abstract-citations-response": {
+  "h-index": "3",
+  "identifier-legend": {
+   "identifier": [
+    {
+     "@_fa": "true",
+     "dc:identifier": "SCOPUS_ID:105027084342",
+     "prism:doi": "10.1016/j.pacfin.2025.102942",
+     "pii": "S0927538X25002793",
+     "scopus_id": "105027084342"
+    },
+    {
+     "@_fa": "true",
+     "dc:identifier": "SCOPUS_ID:105002293075",
+     "prism:doi": "10.1016/j.irfa.2025.104232",
+     "pii": "S1057521925003199",
+     "scopus_id": "105002293075"
+    },
+    {
+     "@_fa": "true",
+     "dc:identifier": "SCOPUS_ID:85188522837",
+     "prism:doi": "10.1016/j.pacfin.2024.102344",
+     "pii": "S0927538X24000957",
+     "scopus_id": "85188522837"
+    }
+   ]
+  },
+  "citeInfoMatrix": {
+   "citeInfoMatrixXML": {
+    "citationMatrix": {
+     "citeInfo": [
+      {
+       "@_fa": "true",
+       "dc:identifier": "SCOPUS_ID:105027084342",
+       "prism:url": "https://api.elsevier.com/content/abstract/scopus_id/105027084342",
+       "dc:title": "The impact of country-specific geopolitical and country risk on Firms' Financial flexibility: International evidence",
+       "author": [
+        {
+         "@_fa": "true",
+         "initials": "C.-C.",
+         "index-name": "C., Lee, Chien-Chiang",
+         "surname": "Lee",
+         "authid": "8601620600",
+         "author-url": "https://api.elsevier.com/content/author/author_id/8601620600"
+        },
+        {
+         "@_fa": "true",
+         "initials": "C.-W.",
+         "index-name": "C., Wang, Chihwei",
+         "surname": "Wang",
+         "authid": "36509245200",
+         "author-url": "https://api.elsevier.com/content/author/author_id/36509245200"
+        },
+        {
+         "@_fa": "true",
+         "initials": "P.-H.",
+         "index-name": "P., Huang, Pohsiang",
+         "surname": "Huang",
+         "authid": "57474335200",
+         "author-url": "https://api.elsevier.com/content/author/author_id/57474335200"
+        }
+       ],
+       "citationType": {
+        "@code": "ARTICLE",
+        "$": "ARTICLE"
+       },
+       "sort-year": "2025",
+       "prism:publicationName": "Pacific Basin Finance Journal",
+       "prism:volume": "94",
+       "pageCount": "0",
+       "prism:issn": "0927-538X",
+       "pcc": "0",
+       "cc": [
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "3"
+        }
+       ],
+       "lcc": "0",
+       "rangeCount": "3",
+       "rowTotal": "3"
+      },
+      {
+       "@_fa": "true",
+       "dc:identifier": "SCOPUS_ID:105002293075",
+       "prism:url": "https://api.elsevier.com/content/abstract/scopus_id/105002293075",
+       "dc:title": "Cyber risk and corporate share repurchases",
+       "author": [
+        {
+         "@_fa": "true",
+         "initials": "C.-C.",
+         "index-name": "C., Lee, Chien-Chiang",
+         "surname": "Lee",
+         "authid": "8601620600",
+         "author-url": "https://api.elsevier.com/content/author/author_id/8601620600"
+        },
+        {
+         "@_fa": "true",
+         "initials": "C.-W.",
+         "index-name": "C., Wang, Chihwei",
+         "surname": "Wang",
+         "authid": "36509245200",
+         "author-url": "https://api.elsevier.com/content/author/author_id/36509245200"
+        },
+        {
+         "@_fa": "true",
+         "initials": "W.",
+         "index-name": "W., Lin, Weizheng",
+         "surname": "Lin",
+         "authid": "58798952300",
+         "author-url": "https://api.elsevier.com/content/author/author_id/58798952300"
+        },
+        {
+         "@_fa": "true",
+         "initials": "E.-J.",
+         "index-name": "E., Chen, Enjia",
+         "surname": "Chen",
+         "authid": "59731889200",
+         "author-url": "https://api.elsevier.com/content/author/author_id/59731889200"
+        }
+       ],
+       "citationType": {
+        "@code": "ARTICLE",
+        "$": "ARTICLE"
+       },
+       "sort-year": "2025",
+       "prism:publicationName": "International Review of Financial Analysis",
+       "prism:volume": "103",
+       "pageCount": "0",
+       "prism:issn": "1057-5219",
+       "pcc": "0",
+       "cc": [
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "4"
+        },
+        {
+         "$": "3"
+        }
+       ],
+       "lcc": "0",
+       "rangeCount": "7",
+       "rowTotal": "7"
+      },
+      {
+       "@_fa": "true",
+       "dc:identifier": "SCOPUS_ID:85188522837",
+       "prism:url": "https://api.elsevier.com/content/abstract/scopus_id/85188522837",
+       "dc:title": "Corporate leverage and leverage speed of adjustment: Does environmental policy stringency matter?",
+       "author": [
+        {
+         "@_fa": "true",
+         "initials": "C.-C.",
+         "index-name": "C., Lee, Chien-Chiang",
+         "surname": "Lee",
+         "authid": "8601620600",
+         "author-url": "https://api.elsevier.com/content/author/author_id/8601620600"
+        },
+        {
+         "@_fa": "true",
+         "initials": "C.-W.",
+         "index-name": "C., Wang, Chihwei",
+         "surname": "Wang",
+         "authid": "36509245200",
+         "author-url": "https://api.elsevier.com/content/author/author_id/36509245200"
+        },
+        {
+         "@_fa": "true",
+         "initials": "B.T.",
+         "index-name": "B.T., Thinh, Bui Tien",
+         "surname": "Thinh",
+         "authid": "57703262400",
+         "author-url": "https://api.elsevier.com/content/author/author_id/57703262400"
+        },
+        {
+         "@_fa": "true",
+         "initials": "M.Y.I.",
+         "index-name": "M.Y.I., Purnama, Muhammad Yusuf Indra",
+         "surname": "Purnama",
+         "authid": "58316619200",
+         "author-url": "https://api.elsevier.com/content/author/author_id/58316619200"
+        },
+        {
+         "@_fa": "true",
+         "initials": "S.S.",
+         "index-name": "S.S., Sharma, Susan Sunila",
+         "surname": "Sharma",
+         "authid": "55491664500",
+         "author-url": "https://api.elsevier.com/content/author/author_id/55491664500"
+        }
+       ],
+       "citationType": {
+        "@code": "ARTICLE",
+        "$": "ARTICLE"
+       },
+       "sort-year": "2024",
+       "prism:publicationName": "Pacific Basin Finance Journal",
+       "prism:volume": "85",
+       "pageCount": "0",
+       "prism:issn": "0927-538X",
+       "pcc": "0",
+       "cc": [
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "0"
+        },
+        {
+         "$": "6"
+        },
+        {
+         "$": "7"
+        },
+        {
+         "$": "9"
+        }
+       ],
+       "lcc": "0",
+       "rangeCount": "22",
+       "rowTotal": "22"
+      }
+     ]
+    }
+   }
+  },
+  "citeColumnTotalXML": {
+   "citeCountHeader": {
+    "prevColumnHeading": "previous",
+    "columnHeading": [
+     {
+      "$": "2021"
+     },
+     {
+      "$": "2022"
+     },
+     {
+      "$": "2023"
+     },
+     {
+      "$": "2024"
+     },
+     {
+      "$": "2025"
+     },
+     {
+      "$": "2026"
+     }
+    ],
+    "laterColumnHeading": "later",
+    "prevColumnTotal": "0",
+    "columnTotal": [
+     {
+      "$": "0"
+     },
+     {
+      "$": "0"
+     },
+     {
+      "$": "0"
+     },
+     {
+      "$": "6"
+     },
+     {
+      "$": "11"
+     },
+     {
+      "$": "15"
+     }
+    ],
+    "laterColumnTotal": "0",
+    "rangeColumnTotal": "32",
+    "grandTotal": "32"
+   }
+  }
+ }
+}
