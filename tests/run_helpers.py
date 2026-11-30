@@ -92,8 +92,9 @@ class FakeElsevier:
         return httpx.Response(200, json=abstract_full(self.refs.get(sid, [])))
 
     def citation_overview(self, request: httpx.Request) -> httpx.Response:
-        if self.co_status is not None:
-            return httpx.Response(self.co_status)
+        if self.co_status is not None:   # 403 時與實際一樣帶「沒開通」的狀態
+            return httpx.Response(self.co_status, headers={"X-ELS-Status": "AUTHENTICATION_ERROR"}
+                                  if self.co_status == 403 else {})
         exclude = request.url.params.get("citation") == "exclude-self"
         infos = [{"dc:identifier": f"SCOPUS_ID:{i}", "pcc": "0", "lcc": "0",
                   "rangeCount": str(100 - (self.co_self.get(i, 0) if exclude else 0))}

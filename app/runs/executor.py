@@ -205,7 +205,8 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
                 return
             for i, m in metrics.items():
                 if m.citations is not None:
-                    m.self_citations = selfs.get(i, 0)
+                    # 記實際扣掉的次數：Citation Overview 取自 Scopus，可能比 SciVal 被引數多
+                    m.self_citations = min(selfs.get(i, 0), m.citations)
                     m.citations = max(m.citations - m.self_citations, 0)
         save(ru_ids, docs, metrics)
 

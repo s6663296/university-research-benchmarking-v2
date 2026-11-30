@@ -317,7 +317,7 @@ async def test_citation_overview_strategy_subtracts_self_citations(session, sess
     pubs = [json.loads(p.metrics_json) for p in session.scalars(select(RunPublication).where(
         RunPublication.run_id == run.id, RunPublication.unit_id == unit_of(session, "中央", "資訊管理學系").id))]
     selfs = [p["self_citations"] for p in pubs if p.get("self_citations")]
-    assert selfs and set(selfs) == {2}
+    assert 2 in selfs and set(selfs) <= {1, 2}   # 只被引用 1 次的論文最多扣 1 次
     assert fake.abstract_calls == []
     co = [c.request.url.params for c in respx_mock.calls if "/abstract/citations" in str(c.request.url)]
     assert co and all(p["date"] == f"2021-{date.today().year}" for p in co)
@@ -336,3 +336,17 @@ async def test_citation_overview_denied_fails_unit_with_selfcite_prefix(session,
     session.expire_all()
     ru = run_unit(session, run.id, "中央", "資訊管理學系")
     assert ru.status == "failed" and ru.error.startswith(SELFCITE_ERROR) and "Citation Overview" in ru.error
+
+
+async def test_citation_overview_self_citations_capped_at_scival_citations(session, session_factory, respx_mock):
+    from tests.elsevier_fixtures import ids67
+
+    set_setting(session, "self_citation_strategy", "scopus_co_exclude_self")
+    run = make_run(session)
+    FakeElsevier(co_self=dict.fromkeys(ids67()[0:20], 100)).install(respx_mock)   # 排除後 0 次，比 SciVal 多
+    await execute_run(run.id, session_factory, fake_client())
+    session.expire_all()
+    pubs = [json.loads(p.metrics_json) for p in session.scalars(select(RunPublication).where(
+        RunPublication.run_id == run.id, RunPublication.unit_id == unit_of(session, "中央", "資訊管理學系").id))]
+    capped = [p for p in pubs if p.get("self_citations")]
+    assert capped and all(p["citations"] == 0 and p["self_citations"] < 100 for p in capped)

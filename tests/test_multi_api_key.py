@@ -406,3 +406,12 @@ async def test_check_connection_citation_overview_needs_one_entitled_key(respx_m
     co.mock(return_value=denied())
     status = await make(["key1", "key2"]).check_connection(citation_overview=True)
     assert not status.ok and "Citation Overview" in status.message
+
+
+async def test_co_403_without_authentication_error_does_not_drop_key(respx_mock):
+    respx_mock.get(url__regex=CO).mock(side_effect=[httpx.Response(403), httpx.Response(200, json={"ok": 1})])
+    c = make(["key1"])
+    with pytest.raises(ElsevierError) as e:
+        await c.get_json(CO_PATH, {"scopus_id": "1"}, use_cache=False)
+    assert "Citation Overview" not in e.value.message and not c._denied
+    assert await c.get_json(CO_PATH, {"scopus_id": "2"}, use_cache=False) == {"ok": 1}

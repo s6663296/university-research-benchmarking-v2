@@ -113,6 +113,12 @@ def quota_exceeded(headers) -> bool:
     return headers.get("X-ELS-Status", "").upper().startswith("QUOTA_EXCEEDED")
 
 
+def not_entitled(headers) -> bool:
+    """Key 沒開通這支 API 時回 403 並帶 X-ELS-Status: AUTHENTICATION_ERROR（2026-11-30 實測 Citation Overview）。
+    其他原因的 403 不代表沒開通，不能讓唯一有權限的 Key 因此被停用。"""
+    return headers.get("X-ELS-Status", "").upper().startswith("AUTHENTICATION_ERROR")
+
+
 def quota_reset(headers) -> float | None:
     """額度用完（X-RateLimit-Remaining 為 0）時，回傳重置時間（epoch 秒）。"""
     if headers.get("X-RateLimit-Remaining") != "0":
@@ -328,7 +334,7 @@ class ElsevierClient:
                     limiter.penalize(wait)   # 這組 Key 的請求一起暫停並放慢，其他 Key 照常
                     throttled += 1
                     continue
-                if resp.status_code == 403 and api in PER_KEY_ENTITLEMENT and key is None:
+                if resp.status_code == 403 and api in PER_KEY_ENTITLEMENT and key is None and not_entitled(resp.headers):
                     self._denied.add((api, index))   # 這組 Key 沒開通，改送其他 Key
                     continue
                 retryable = resp.status_code >= 500
