@@ -333,3 +333,76 @@ def test_load_balance_checkbox_saves_setting(multi_client):
     multi_client.post("/settings/load-balance", data={"load_balance": "1"})
     with multi_client.app.state.session_factory() as s:
         assert get_setting(s, "load_balance") is True
+
+
+# Citation Overview：Elsevier 每個專案只在一組 Key 開通，其他 Key 回 403（2026-11-30 實測）
+CO = r".*/content/abstract/citations.*"
+CO_PATH = "/content/abstract/citations"
+
+
+def denied():
+    return httpx.Response(403, headers={"X-ELS-Status": "AUTHENTICATION_ERROR - Requestor configuration settings "
+                                                        "insufficient for access to this resource."})
+
+
+def only_key2(request):
+    return denied() if request.headers["X-ELS-APIKey"] == "key1" else httpx.Response(200, json={"ok": 1})
+
+
+def test_citation_overview_is_its_own_api():
+    from app.elsevier.quota import api_of
+
+    assert api_of("/content/abstract/citations") == "citation_overview"
+    assert api_of("/content/abstract/scopus_id/1") == "abstract"
+
+
+async def test_co_denied_key_falls_through_and_is_not_reused(respx_mock):
+    route = respx_mock.get(url__regex=CO).mock(side_effect=only_key2)
+    c = make(["key1", "key2"])
+    for i in range(4):
+        assert await c.get_json(CO_PATH, {"scopus_id": str(i)}, use_cache=False) == {"ok": 1}
+    used = [call.request.headers["X-ELS-APIKey"] for call in route.calls]
+    assert used.count("key1") <= 1 and used.count("key2") == 4
+
+
+async def test_co_single_key_first_skips_denied_key(respx_mock):
+    route = respx_mock.get(url__regex=CO).mock(side_effect=only_key2)
+    c = ElsevierClient(["key1", "key2"], backoff_base=0, rate_per_sec=1000, load_balance=False)
+    for i in range(2):
+        assert await c.get_json(CO_PATH, {"scopus_id": str(i)}, use_cache=False) == {"ok": 1}
+    assert [call.request.headers["X-ELS-APIKey"] for call in route.calls] == ["key1", "key2", "key2"]
+
+
+async def test_co_denied_on_every_key_raises(respx_mock):
+    respx_mock.get(url__regex=CO).mock(return_value=denied())
+    with pytest.raises(ElsevierError) as e:
+        await make(["key1", "key2"]).get_json(CO_PATH, {}, use_cache=False)
+    assert e.value.status == 403 and not e.value.retryable and "Citation Overview" in e.value.message
+
+
+async def test_co_exhausted_with_denied_others_reports_quota(respx_mock):
+    respx_mock.get(url__regex=CO).mock(
+        side_effect=lambda r: denied() if r.headers["X-ELS-APIKey"] == "key1" else exhausted())
+    with pytest.raises(ElsevierError) as e:
+        await make(["key1", "key2"]).get_json(CO_PATH, {}, use_cache=False)
+    assert "額度已用完" in e.value.message
+
+
+async def test_scopus_403_still_not_marked_denied(respx_mock):
+    respx_mock.get(url__regex=SCOPUS).mock(return_value=httpx.Response(403))
+    c = make(["key1", "key2"])
+    with pytest.raises(ElsevierError) as e:
+        await c.get_json(SCOPUS_PATH, {}, use_cache=False)
+    assert e.value.status == 403 and not c._denied
+
+
+async def test_check_connection_citation_overview_needs_one_entitled_key(respx_mock):
+    respx_mock.get(url__regex=SCOPUS).mock(return_value=httpx.Response(200, json={}))
+    respx_mock.get(url__regex=SCIVAL).mock(return_value=httpx.Response(200, json={}))
+    co = respx_mock.get(url__regex=CO).mock(side_effect=only_key2)
+    c = make(["key1", "key2"])
+    status = await c.check_connection(citation_overview=True)
+    assert status.ok and ("citation_overview", 0) in c._denied
+    co.mock(return_value=denied())
+    status = await make(["key1", "key2"]).check_connection(citation_overview=True)
+    assert not status.ok and "Citation Overview" in status.message

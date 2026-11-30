@@ -138,7 +138,11 @@ def _http_message(status: int) -> str:
 
 # 官方文件（dev.elsevier.com/api_key_settings.html）各 API 的每秒上限：Scopus Search 9、Abstract Retrieval 9、
 # SciVal 6，各自計算。保留一點餘裕；每支 API 各自排隊，彼此不必等待
-API_MAX_RATE = {"scopus": 8.0, "abstract": 8.0, "scival": 5.0}
+API_MAX_RATE = {"scopus": 8.0, "abstract": 8.0, "scival": 5.0, "citation_overview": 3.0}
+CITATION_OVERVIEW_PATH = "/content/abstract/citations"
+# 要另外申請、只在部分 Key 開通的 API：某組 Key 回 403 時改送其他 Key，這組 Key 不再分到這支 API 的請求
+PER_KEY_ENTITLEMENT = {"citation_overview"}
+NO_CITATION_OVERVIEW = "沒有任何一組 API Key 開通 Scopus Citation Overview API"
 # 同時請求數的倍數：Abstract Retrieval 遇到大型合作論文（作者上千人）時一篇回應 5–6 MB、要 10 秒以上，
 # 同時只送 4 個會讓每秒完成不到 1 篇；2026-11-13 實測 8 個並行下載仍全部成功、整體快 3 倍以上。
 # Scopus Search 一次約 0.5–1 秒，REF() 篩選與分頁同時大量送出時，4 個並行只跑得到每秒 4–8 次，
@@ -177,6 +181,7 @@ class ElsevierClient:
         self._in_flight: Counter[tuple[str, int]] = Counter()
         self._exhausted: dict[tuple[str, int], float] = {}   # 額度用完的（API, Key）→ 重置時間（epoch 秒）
         self._resets: dict[tuple[str, int], float] = {}      # 各（API, Key）最近一次回應標頭中的重置時間
+        self._denied: set[tuple[str, int]] = set()           # 沒有權限的（API, Key），見 PER_KEY_ENTITLEMENT
         self.max_retries = max_retries
         self.rate_limit_retries = rate_limit_retries
         self.backoff_base = backoff_base
@@ -229,6 +234,8 @@ class ElsevierClient:
         now, mono = time.time(), time.monotonic()
         best, best_score = None, None
         for i in range(len(self.api_keys)):
+            if (api, i) in self._denied:
+                continue
             until = self._exhausted.get((api, i))
             if until is not None:
                 if until > now:
@@ -257,8 +264,11 @@ class ElsevierClient:
         api = api_of(path)
         while True:
             index = key if key is not None else self._pick_key(api)
-            if index is None:   # 所有 Key 的這支 API 額度都用完
-                reset = min(self._exhausted[api, i] for i in range(len(self.api_keys)))
+            if index is None:   # 所有 Key 的這支 API 額度都用完（或沒有權限）
+                allowed = [i for i in range(len(self.api_keys)) if (api, i) not in self._denied]
+                if not allowed:
+                    raise ElsevierError(403, False, NO_CITATION_OVERVIEW)
+                reset = min(self._exhausted[api, i] for i in allowed)
                 if not self.wait_for_quota_reset:
                     raise self._exhausted_error(path, reset)
                 # 保持背景工作可暫停；重置後仍經過原有的速率與並行限制。
@@ -318,6 +328,9 @@ class ElsevierClient:
                     limiter.penalize(wait)   # 這組 Key 的請求一起暫停並放慢，其他 Key 照常
                     throttled += 1
                     continue
+                if resp.status_code == 403 and api in PER_KEY_ENTITLEMENT and key is None:
+                    self._denied.add((api, index))   # 這組 Key 沒開通，改送其他 Key
+                    continue
                 retryable = resp.status_code >= 500
                 error = ElsevierError(resp.status_code, retryable, _http_message(resp.status_code))
             finally:
@@ -339,8 +352,30 @@ class ElsevierClient:
             self.cache.put(key, path, data)
         return data
 
-    async def check_connection(self, *, include_abstract: bool = False) -> ConnectionStatus:
-        """首頁手動查詢三種獨立額度，分析前只測必用的搜尋和指標 API。有多組 Key 時逐組查詢。"""
+    async def check_connection(self, *, include_abstract: bool = False,
+                               citation_overview: bool = False) -> ConnectionStatus:
+        """首頁手動查詢三種獨立額度，分析前只測必用的搜尋和指標 API。有多組 Key 時逐組查詢。
+
+        citation_overview：另外確認至少一組 Key 開通 Citation Overview，沒開通的 Key 之後不再分到它的請求。
+        """
+        status = await self._check_each_key(include_abstract)
+        if not status.ok or not citation_overview:
+            return status
+        for index in range(len(self.api_keys)):
+            try:
+                await self._request(CITATION_OVERVIEW_PATH, {"scopus_id": CHECK_PUBLICATION, "date": "2021-2021"},
+                                    0, key=index)
+                return status
+            except ElsevierError as e:
+                if e.status is None:
+                    return ConnectionStatus(False, OFFLINE_MESSAGE)
+                if e.status == 403:
+                    self._denied.add(("citation_overview", index))
+                else:   # 額度用完等其他錯誤不代表沒有權限
+                    return status
+        return ConnectionStatus(False, NO_CITATION_OVERVIEW)
+
+    async def _check_each_key(self, include_abstract: bool) -> ConnectionStatus:
         checks = (*CHECKS, ABSTRACT_CHECK) if include_abstract else CHECKS
         errors = []
         for index in range(len(self.api_keys)):

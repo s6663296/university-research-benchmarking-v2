@@ -13,9 +13,11 @@ API_LABELS = {
     "scopus": "Scopus Search API",
     "abstract": "Scopus Abstract Retrieval API",
     "scival": "SciVal API",
+    "citation_overview": "Scopus Citation Overview API",
 }
 # 多組 Key 的額度表格空間較小，用短名稱
-SHORT_LABELS = {"scopus": "Scopus Search", "abstract": "Abstract Retrieval", "scival": "SciVal"}
+SHORT_LABELS = {"scopus": "Scopus Search", "abstract": "Abstract Retrieval", "scival": "SciVal",
+                "citation_overview": "Citation Overview"}
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,8 @@ def api_of(path: str) -> str:
         return "scival"
     if path.startswith("/content/search/scopus"):
         return "scopus"
+    if path.startswith("/content/abstract/citations"):   # 與 Abstract Retrieval 同前綴，額度與權限各自獨立
+        return "citation_overview"
     if path.startswith("/content/abstract"):
         return "abstract"
     return path
