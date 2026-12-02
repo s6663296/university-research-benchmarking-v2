@@ -55,6 +55,7 @@ def test_running_run_shows_fetch_progress(session):
     assert s["run"].state == "done" and s["run"].href == "/runs/new"
     assert s["fetch"].state == "active" and s["fetch"].summary == ""
     assert s["fetch"].progress == (f"Scopus 2／{len(rus)}", f"SciVal 1／{len(rus)}")
+    assert s["fetch"].fraction == (2 + 1) / (2 * len(rus))   # Scopus、SciVal 各占一半
     assert s["fetch"].href == f"/runs/{run.id}/fetch"
     assert s["review"].state == "todo"
 
@@ -204,6 +205,22 @@ def test_home_shows_pipeline_and_polls_while_running(client, web_done_run):
     assert r.status_code == 200 and 'hx-trigger="every 2s"' in r.text
 
 
+def test_active_stage_shows_progress_ring(client, web_done_run):
+    """進行中的步驟把圓圈換成環形進度條，中間顯示完成百分比。"""
+    with client.app.state.session_factory() as s:
+        s.get(Run, web_done_run).status = "running"
+        rus = s.scalars(select(RunUnit).where(RunUnit.run_id == web_done_run)).all()
+        rus[0].status, rus[0].eid_count = "scival", 5
+        for ru in rus[1:]:
+            ru.status, ru.eid_count = "pending", None
+        s.commit()
+        pct = int(100 / (2 * len(rus)))
+    client.app.state.run_manager.is_running = lambda run_id: True
+    text = client.get("/pipeline").text
+    assert f'class="stage-icon stage-ring" style="--p: {pct}%"' in text and f">{pct}%</span>" in text
+    assert text.count("stage-ring") == 1   # 尚未開始的排除自我引用仍是一般圓圈
+
+
 def test_home_follows_the_running_run_not_the_last_launched(client, web_done_run):
     """執行 #2 時對 #1 接續或重抓，#1 做完後首頁仍要顯示執行中的 #2，而不是 #1 的結果。"""
     from tests.run_helpers import make_run
@@ -277,6 +294,7 @@ def test_selfcite_stage_has_its_own_progress(session):
     assert s["fetch"].progress == (f"Scopus 3／{n}", f"SciVal 2／{n}")   # 正在排除自我引用的單位已過 SciVal
     assert s["selfcite"].label_parts == ("排除", "自我引用")
     assert s["selfcite"].state == "active" and s["selfcite"].progress == (f"單位 1／{n}",)
+    assert s["selfcite"].fraction == 1 / n
     assert s["selfcite"].href == f"/runs/{run.id}/fetch"
 
 

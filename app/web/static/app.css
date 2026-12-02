@@ -161,6 +161,10 @@ button.danger { border-color: var(--danger); background: var(--danger); }
 .stage-progress .stage-figure { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stage.done .stage-icon { border-color: var(--ok); background: var(--ok); color: #fff; }
 .stage.active .stage-icon { border-color: var(--primary); color: var(--primary); animation: pulse 1.2s ease-in-out infinite; }
+/* 進行中且有完成比例：圓圈改成環形進度條，中間是百分比 */
+.stage.active .stage-ring { border: 0; font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+  background: radial-gradient(closest-side, #fff calc(100% - 3px), transparent calc(100% - 2.5px)),
+              conic-gradient(var(--primary) var(--p), var(--primary-strong) 0); }
 .stage.active .stage-summary { color: var(--primary); }
 .stage.error .stage-icon { border-color: var(--danger); background: var(--danger); color: #fff; }
 .stage.error .stage-summary { color: var(--danger); font-weight: 600; }
