@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from collections import Counter
 
 import pytest
@@ -6,7 +7,7 @@ from sqlalchemy import select
 
 from app.db.models import Run, RunUnit
 from app.runs.manager import RunManager
-from tests.run_helpers import make_run
+from tests.run_helpers import FakeElsevier, fake_client, make_run
 
 
 @pytest.mark.asyncio
@@ -211,3 +212,62 @@ def test_display_run_prefers_running_then_last_finished(monkeypatch):
         assert m.display_run_id == 2 and not m.any_running()
 
     asyncio.run(scenario())
+
+
+def block_recompute(monkeypatch):
+    """讓分析最後的重算卡住，直到 release.set()；entered 在重算開始時設定。"""
+    from app.runs import executor
+
+    entered, release = threading.Event(), threading.Event()
+    real = executor.recompute
+
+    def slow(*args, **kwargs):
+        entered.set()
+        assert release.wait(10)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(executor, "recompute", slow)
+    return entered, release
+
+
+async def wait_thread_event(event: threading.Event) -> None:
+    for _ in range(500):
+        if event.is_set():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("背景重算沒有開始")
+
+
+@pytest.mark.asyncio
+async def test_final_recompute_does_not_block_event_loop(session, session_factory, respx_mock, monkeypatch):
+    run_id = make_run(session).id
+    FakeElsevier().install(respx_mock)
+    entered, release = block_recompute(monkeypatch)
+    manager = RunManager(session_factory, fake_client)
+    assert manager.start(run_id)
+    await wait_thread_event(entered)   # 重算進行中，事件迴圈仍能處理其他工作（網頁、其他分析）
+    assert manager.is_running(run_id)
+    release.set()
+    await manager.tasks[run_id]
+    session.expire_all()
+    assert session.get(Run, run_id).status == "done"
+
+
+@pytest.mark.asyncio
+async def test_pause_during_final_recompute_waits_and_keeps_done(session, session_factory, respx_mock, monkeypatch):
+    """重算不可中斷（與在事件迴圈上同步執行時相同）：暫停等它做完，分析維持已完成。"""
+    run_id = make_run(session).id
+    FakeElsevier().install(respx_mock)
+    entered, release = block_recompute(monkeypatch)
+    manager = RunManager(session_factory, fake_client)
+    assert manager.start(run_id)
+    await wait_thread_event(entered)
+    pausing = asyncio.create_task(manager.pause(run_id))
+    await asyncio.sleep(0.05)
+    assert not pausing.done()
+    release.set()
+    await pausing
+    assert not manager.is_running(run_id)
+    session.expire_all()
+    assert session.get(Run, run_id).status == "done"
+    assert all(ru.status == "done" for ru in session.scalars(select(RunUnit).where(RunUnit.run_id == run_id)))

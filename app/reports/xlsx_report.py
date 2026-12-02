@@ -22,6 +22,7 @@ from app.reports.provenance import Explainer, Explanation
 from app.reports.tables import SUMMARY_INDICATORS, indicator_table, run_groups, summary_table
 from app.reports.trends import RECENT_NOTE, TREND_INDICATORS, trend_chart, trend_label
 from app.runs.anomaly import KIND_LABELS
+from app.runs.executor import pub_fields
 from app.runs.scope import COMPARISON_LABELS
 from app.teachers.moe import TEACHER_COLUMNS
 
@@ -40,7 +41,7 @@ def _num(value: Decimal | None):
 
 def _append(ws, values, font=None, number_cols=()):
     ws.append(list(values))
-    row = ws.max_row
+    row = ws._current_row  # 剛加的這一列；ws.max_row 每次都掃過全部儲存格，逐篇工作表有上萬列時很慢
     for c in number_cols:
         cell = ws.cell(row, c)
         if isinstance(cell.value, float):
@@ -56,7 +57,7 @@ def _comment(ws, col: int, e: Explanation | None) -> None:
         return
     text = e.plain_text()
     lines = sum(1 + len(line) // 40 for line in text.splitlines())
-    ws.cell(ws.max_row, col).comment = Comment(text, "系統", width=420, height=min(22 * lines + 20, 400))
+    ws.cell(ws._current_row, col).comment = Comment(text, "系統", width=420, height=min(22 * lines + 20, 400))
 
 
 def _indicator_sheet(wb, session, run, ind, groups, explainer):
@@ -182,10 +183,11 @@ def build_run_workbook(session: Session, run_id: int, out_path: Path) -> Path:
     ws.append(["核對方式：用標題列的篩選選出學校、中大系所，再篩指標欄（q1、top1、top10、intl_collab）= TRUE，"
                "筆數即為該指標的篇數 A；fwci、citations 欄可直接加總。"])
     _append(ws, ["學校", "中大系所", "該校系所", "scopus_id", "eid", *fields], BOLD)
-    for p in session.scalars(select(RunPublication).where(RunPublication.run_id == run_id)
+    for p in session.execute(select(RunPublication.unit_id, RunPublication.scopus_id, RunPublication.eid,
+                                    RunPublication.metrics_json).where(RunPublication.run_id == run_id)
                              .order_by(RunPublication.unit_id, RunPublication.id)):
         u = units[p.unit_id]
-        d = json.loads(p.metrics_json or "{}")
+        d = pub_fields(p.metrics_json)
         ws.append([u.school, u.ncu_dept, u.dept_zh, p.scopus_id, p.eid,
                    *(float(d["fwci"]) if f == "fwci" and d.get("fwci") is not None else d.get(f) for f in fields)])
     ws.auto_filter.ref = f"A2:{get_column_letter(5 + len(fields))}{max(ws.max_row, 2)}"

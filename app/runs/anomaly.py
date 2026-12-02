@@ -1,7 +1,5 @@
 """異常偵測：查無資料或數字異常時標「待人工確認」，不當成 0（設計 §8）。"""
 
-import json
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -47,9 +45,11 @@ def _previous_count(session: Session, run: Run, unit: Unit) -> tuple[int, int] |
 
 
 def _missing_in_scival(session: Session, run_id: int, unit_id: int) -> list[str]:
+    from app.runs.executor import pub_fields  # executor 匯入本模組，延後匯入避免循環
+
     rows = session.execute(select(RunPublication.scopus_id, RunPublication.metrics_json).where(
         RunPublication.run_id == run_id, RunPublication.unit_id == unit_id)).all()
-    return sorted(sid for sid, t in rows if t and not json.loads(t).get("in_scival", True))
+    return sorted(sid for sid, t in rows if t and not pub_fields(t).get("in_scival", True))
 
 
 def detect(session: Session, run_id: int, threshold: float) -> list[Anomaly]:

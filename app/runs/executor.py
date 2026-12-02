@@ -39,18 +39,29 @@ def pub_to_json(m: PubMetrics, in_scival: bool) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
-def pub_from_json(scopus_id: str, text: str | None) -> PubMetrics:
+_RAW_KEY = ', "raw": '
+
+
+def pub_fields(text: str | None) -> dict:
+    """逐篇 JSON 中 raw 以外的欄位。pub_to_json 寫入的 raw 固定在最後、前面都是數字或布林，
+    切掉再解析：raw 是數 KB 的 SciVal 原始回應，占整段解析時間九成以上，計算與說明都用不到。"""
     if not text:
-        return PubMetrics(scopus_id)
-    d = json.loads(text)
+        return {}
+    i = text.find(_RAW_KEY)
+    return json.loads(text[:i] + "}" if i >= 0 else text)
+
+
+def pub_metrics(scopus_id: str, text: str | None) -> PubMetrics:
+    """不含 raw 的 PubMetrics。"""
+    d = pub_fields(text)
     return PubMetrics(scopus_id, **{f: d.get(f) for f in PUB_FIELDS},
-                      fwci=None if d.get("fwci") is None else Decimal(d["fwci"]), raw=d.get("raw") or {})
+                      fwci=None if d.get("fwci") is None else Decimal(d["fwci"]))
 
 
 def unit_pubs(session: Session, run_id: int, unit_id: int) -> list[PubMetrics]:
     rows = session.execute(select(RunPublication.scopus_id, RunPublication.metrics_json).where(
         RunPublication.run_id == run_id, RunPublication.unit_id == unit_id).order_by(RunPublication.id)).all()
-    return [pub_from_json(r.scopus_id, r.metrics_json) for r in rows]
+    return [pub_metrics(r.scopus_id, r.metrics_json) for r in rows]
 
 
 def recompute(session: Session, run_id: int, refetched: frozenset[int] | set[int] = frozenset()) -> None:
@@ -117,6 +128,20 @@ def _write_notes(session: Session, run: Run, data_source: dict) -> None:
         self_citation=strategy.label,
     )
     run.notes_json = json.dumps(notes, ensure_ascii=False)
+
+
+async def _to_thread_uninterrupted(func) -> None:
+    """在背景執行緒執行，取消（暫停、停止）時等它做完才生效。
+
+    重算原本在事件迴圈上同步執行，暫停只會發生在它之前或之後；這裡維持同樣的行為，
+    否則暫停把狀態改成已中斷後，背景的重算又會把它改回已完成。
+    """
+    job = asyncio.ensure_future(asyncio.to_thread(func))
+    try:
+        await asyncio.shield(job)
+    except asyncio.CancelledError:
+        await job
+        raise
 
 
 async def execute_run(run_id: int, session_factory: sessionmaker[Session], client: ElsevierClient, *,
@@ -248,14 +273,17 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
             save_usage(s)
             s.commit()
 
-    try:
-        await asyncio.gather(*(fetch(q, ids) for q, ids in by_query.items()))
+    def finish() -> None:
         with session_factory() as s:
             recompute(s, run_id, fetched_units)
             run = s.get(Run, run_id)
             _write_notes(s, run, fetcher.data_source)
             run.status = "done"
             s.commit()
+
+    try:
+        await asyncio.gather(*(fetch(q, ids) for q, ids in by_query.items()))
+        await _to_thread_uninterrupted(finish)   # 全校分析重算要好幾秒，不能卡住網頁
     except Exception as e:  # 未預期的錯誤：整個分析標為失敗，保留已抓到的資料
         with session_factory() as s:
             run = s.get(Run, run_id)
