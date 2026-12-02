@@ -55,11 +55,21 @@
 
 ## 使用流程
 
+（給承辦人的完整操作說明見系統內的「說明書」頁。）
+
 1. **匯入 mapping 表**：到「Mapping 管理」上傳最新的 `中大與他校mapping表.xlsx`，確認檢查結果沒有錯誤
 2. **匯入教師數**：到「教師數」上傳教育部的下載檔（見下方「教師數檔案」）；對應不到的系所需要手動指定，有特殊狀況的數字可以直接修改
 3. **新增分析**：選擇期間（預設為前 5 年）、學院或系所、比較範圍，以及要納入的對標學校，預覽查詢條件後執行
 4. **確認結果**：在結果頁查看各指標的表格與排名，逐一處理「待人工確認」的項目，並補充版本備註
 5. **下載產出**：下載各系所的簡報和整份 Excel，以及寄給各系所主管的資料包（見「寄給各系所的資料」）；所有歷史版本都可以在「版本紀錄」中回看，並列出每次分析用掉的 API 額度
+
+## 使用說明書
+
+上方選單最後的「說明書」會在網頁內直接顯示 `app/web/static/manual.pdf`，也可以下載。原稿是 `docs/manual/使用說明書.html`，改完內容後用 Edge 重新輸出 PDF：
+
+```
+"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --no-pdf-header-footer --virtual-time-budget=15000 --print-to-pdf="%CD%\app\web\static\manual.pdf" "%CD%\docs\manual\使用說明書.html"
+```
 
 ## Mapping 表格式
 
