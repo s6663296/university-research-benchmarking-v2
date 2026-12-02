@@ -21,7 +21,7 @@ import asyncio
 from collections.abc import Awaitable, Iterable
 from datetime import datetime, timedelta
 
-from app.db.models import REFS_ENDPOINT   # 快取中參考文獻的分類名稱（只存 Scopus ID 清單，不存整份回應）
+from app.db.models import REFERENCE_CHECK_ENDPOINT, REFS_ENDPOINT
 from app.elsevier.cache import ApiCache, cache_key
 from app.elsevier.client import ElsevierClient, ElsevierError
 from app.elsevier.scopus import search_docs
@@ -164,7 +164,7 @@ class InSetSelfCitations:
                 if data.get("refs") or data.get("complete"):
                     known[sid] = set(data["refs"])
                     dates.append(fetched.astimezone().date())
-        checkpoint = cache_key("selfcite/reference-check", {"ids": group})
+        checkpoint = cache_key(REFERENCE_CHECK_ENDPOINT, {"ids": group})
         missing = [sid for sid in group if sid not in known]
         self.refs_total += len(missing)
 
@@ -189,7 +189,7 @@ class InSetSelfCitations:
 
         await _all([*(self._download(sid) for sid in missing), *([recheck()] if known else [])])
         if cache:
-            cache.put(checkpoint, "selfcite/reference-check", {"started": started.isoformat()})
+            cache.put(checkpoint, REFERENCE_CHECK_ENDPOINT, {"started": started.isoformat()})
 
     async def _download(self, sid: str) -> None:
         """每篇成功就寫入快取。停用分析時不會遺失已下載的書目。"""

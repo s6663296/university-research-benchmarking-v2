@@ -210,12 +210,16 @@ class RunPublication(Base):
 
 # 參考文獻快取的分類名稱（只存 Scopus ID 清單）：永久有效，重設系統時保留，設定頁另有按鈕清除
 REFS_ENDPOINT = "/content/abstract/refs"
+AFFIL_TEXTS_ENDPOINT = "/content/abstract/affiliations"   # 論文的機構原文，不存整份回應
+REFERENCE_CHECK_ENDPOINT = "selfcite/reference-check"     # 參考文獻上次確認是否重載的日期
+# 永久有效的快取；其餘依「快取有效天數」，過期就刪除
+PERMANENT_ENDPOINTS = (REFS_ENDPOINT, AFFIL_TEXTS_ENDPOINT, REFERENCE_CHECK_ENDPOINT)
 
 
 class ApiCache(Base):
     __tablename__ = "api_cache"
     key: Mapped[str] = mapped_column(String, primary_key=True)
-    endpoint: Mapped[str] = mapped_column(String)
+    endpoint: Mapped[str] = mapped_column(String, index=True)  # 設定頁統計參考文獻快取時依它篩選
     fetched_at: Mapped[datetime]
     response_json: Mapped[str] = mapped_column(Text)
 
