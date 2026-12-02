@@ -459,3 +459,27 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .package-list { list-style: none; padding: 0; }
 .package-list li { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin: .35rem 0; }
 .package-list li > span:first-child { min-width: 12rem; }
+/* 下載頁：左邊下載清單，右邊簡報預覽（slide_preview.py 以 cqw 排版，隨預覽寬度縮放） */
+.downloads-layout { display: grid; grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr); gap: 2rem; align-items: start; }
+.deck-pick { min-width: 12rem; padding: .3rem .6rem; border: 0; border-left: 3px solid transparent; border-radius: 0;
+  background: none; color: var(--fg); text-align: left; }
+.deck-pick:hover { color: var(--primary); }
+.deck-pick[aria-pressed=true] { border-left-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.deck-pick:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.deck-preview { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto;
+  padding: .2rem .4rem .2rem 0; transition: opacity .15s; }
+.deck-preview.htmx-request { opacity: .45; cursor: progress; }
+.deck-slide + .deck-slide { margin-top: .8rem; }
+.deck-slide { position: relative; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden; background: #fff;
+  border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); color: #000; line-height: 1.2;
+  font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif; }
+.deck-slide > * { position: absolute; box-sizing: border-box; margin: 0; }
+.ds-text { display: flex; flex-direction: column; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-text p, .ds-table p { margin: 0; }
+.ds-table { border-collapse: collapse; table-layout: fixed; background: none; }
+.ds-table td { border: 1px solid #fff; min-width: 0; white-space: pre-wrap; }
+.ds-chart { overflow: visible; fill: #595959; }
+@media (max-width: 900px) {
+  .downloads-layout { grid-template-columns: minmax(0, 1fr); }
+  .deck-preview { position: static; max-height: none; overflow: visible; }
+}

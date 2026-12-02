@@ -183,6 +183,8 @@
   </form>
 
 {% elif ind == "downloads" %}
+<div class="downloads-layout">
+<div class="downloads-main">
   <h3>寄給各系所的資料</h3>
   <p class="muted">每個系所一包：信件（<a href="/letter-template">{{ letter.filename }}</a>）、{{ "{系所}" }}_對標學校確認表.xlsx、{{ "{系所}" }}_教師人數確認表.xlsx、系所簡報。信中會自動填入兩份確認表的檔名。</p>
   <ul class="package-list">
@@ -190,13 +192,17 @@
   </ul>
   <p class="export-zip"><a class="button" href="/runs/{{ run.id }}/exports/packages/file" data-export="/runs/{{ run.id }}/exports/packages" download>下載全部系所（zip，每個系所一個資料夾）</a></p>
   <h3>簡報</h3>
-  <ul>
-    {% for dept in report_depts %}<li><a href="/runs/{{ run.id }}/pptx/{{ dept }}" download>{{ dept }}</a></li>{% endfor %}
+  <ul class="package-list deck-list">
+    {% for dept in report_depts %}<li><button type="button" class="deck-pick" aria-pressed="{{ 'true' if loop.first else 'false' }}" aria-controls="deck-preview"
+      hx-get="/runs/{{ run.id }}/preview/dept/{{ dept | urlencode }}" hx-target="#deck-preview" hx-indicator="#deck-preview">{{ dept }}</button>
+      <a class="button secondary" href="/runs/{{ run.id }}/pptx/{{ dept | urlencode }}" download>下載 pptx</a></li>{% endfor %}
   </ul>
   <p class="export-zip"><a class="button" href="/runs/{{ run.id }}/pptx.zip" data-export="/runs/{{ run.id }}/exports/pptx" download>下載全部簡報（zip）</a></p>
   <h3>全院總結簡報（AI）</h3>
-  <ul>
-    {% for college in college_names %}<li>{% if college in college_ready %}<a href="/runs/{{ run.id }}/college-summary/{{ college | urlencode }}" download>{{ college }}</a>{% else %}<span class="muted">{{ college }}</span>{% endif %}</li>{% endfor %}
+  <ul class="package-list deck-list">
+    {% for college in college_names %}<li>{% if college in college_ready %}<button type="button" class="deck-pick" aria-pressed="false" aria-controls="deck-preview"
+      hx-get="/runs/{{ run.id }}/preview/college/{{ college | urlencode }}" hx-target="#deck-preview" hx-indicator="#deck-preview">{{ college }}</button>
+      <a class="button secondary" href="/runs/{{ run.id }}/college-summary/{{ college | urlencode }}" download>下載 pptx</a>{% else %}<span class="muted">{{ college }}</span>{% endif %}</li>{% endfor %}
   </ul>
   {% if college_ready %}
   <p class="export-zip"><a class="button" href="/runs/{{ run.id }}/college-summary.zip" data-export="/runs/{{ run.id }}/exports/college" download>下載全院總結簡報（zip）</a></p>
@@ -205,6 +211,21 @@
   {% endif %}
   <h3>Excel</h3>
   <p><a class="button" href="/runs/{{ run.id }}/xlsx" download>下載 xlsx</a></p>
+</div>
+{% if report_depts %}
+<section id="deck-preview" class="deck-preview" aria-label="簡報預覽"
+  hx-get="/runs/{{ run.id }}/preview/dept/{{ report_depts[0] | urlencode }}" hx-trigger="load" hx-indicator="#deck-preview">
+  <div class="deck-slide"></div>
+</section>
+{% endif %}
+</div>
+<script>
+document.addEventListener('htmx:beforeRequest', e => {
+  const pick = e.detail.elt;
+  if (!pick.classList || !pick.classList.contains('deck-pick')) return;
+  document.querySelectorAll('.deck-pick').forEach(b => b.setAttribute('aria-pressed', b === pick));
+});
+</script>
 {% endif %}
 {% endif %}
 {% endblock %}

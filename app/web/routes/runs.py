@@ -22,7 +22,8 @@ from app.mapping.service import latest_version, units_of
 from app.metrics.indicators import BY_ID, INDICATORS
 from app.reports.exports import export_path, record_export
 from app.reports.package import letter_template, write_all_packages, write_dept_package
-from app.reports.pptx_report import build_dept_report, report_filename
+from app.reports.pptx_report import ReportBuilder, build_dept_report, report_filename
+from app.reports.slide_preview import deck_preview
 from app.reports.xlsx_report import build_run_workbook
 from app.reports.provenance import Explainer, columns_of, evidence_papers
 from app.reports.tables import SUMMARY_INDICATORS, fmt, indicator_table, summary_table
@@ -503,6 +504,16 @@ def download_pptx(request: Request, run_id: int, ncu_dept: str, session: Session
                              ai_text=_ai_text(session, run, "dept", ncu_dept))
     record_export(session, run_id, "pptx", path)
     return FileResponse(path, media_type=PPTX_TYPE, filename=name)
+
+
+@router.get("/runs/{run_id}/preview/dept/{ncu_dept}")
+def preview_pptx(request: Request, run_id: int, ncu_dept: str, session: Session = Depends(get_session)):
+    """下載頁右側的簡報預覽：與下載的簡報同一份內容，不存檔。"""
+    run = _done_run(session, run_id)
+    if ncu_dept not in RunConfig.from_json(run.scope_json).ncu_depts:
+        raise HTTPException(404, "這次分析沒有這個系所")
+    prs = ReportBuilder(session, run_id, ncu_dept, _ai_text(session, run, "dept", ncu_dept)).compose()
+    return render(request, "_deck_preview.html", slides=deck_preview(prs))
 
 
 @router.get("/runs/{run_id}/xlsx")
