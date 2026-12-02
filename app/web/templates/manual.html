@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="manual-head">
+  <h1>說明書</h1>
+  <a class="button secondary" href="/static/manual.pdf" download="系所學術表現分析系統使用說明書.pdf">下載 PDF</a>
+</div>
+<iframe class="manual-pdf" src="/static/manual.pdf" title="系所學術表現分析系統使用說明書"></iframe>
+<p class="muted">看不到內容時，可以按「下載 PDF」或<a href="/static/manual.pdf" target="_blank" rel="noopener">在新分頁開啟</a>。</p>
+{% endblock %}

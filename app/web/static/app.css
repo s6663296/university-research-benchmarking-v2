@@ -483,3 +483,7 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
   .downloads-layout { grid-template-columns: minmax(0, 1fr); }
   .deck-preview { position: static; max-height: none; overflow: visible; }
 }
+
+/* 說明書頁：PDF 直接嵌在頁面內 */
+.manual-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.manual-pdf { display: block; width: 100%; height: calc(100vh - 13rem); min-height: 480px; border: 1px solid var(--line); border-radius: 6px; }
