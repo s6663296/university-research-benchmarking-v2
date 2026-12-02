@@ -427,6 +427,7 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .refetch-state { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .refetch-state.ok { color: var(--ok); }
 .refetch-state.error { color: var(--danger); }
+.refetch-state.note { white-space: normal; color: var(--muted); }
 .refetch-state .spinner { width: .9rem; height: .9rem; border-radius: 50%; flex: none;
   border: 2px solid var(--primary-strong); border-top-color: var(--primary);
   animation: page-spin .8s linear infinite; }

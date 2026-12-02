@@ -350,3 +350,50 @@ async def test_citation_overview_self_citations_capped_at_scival_citations(sessi
         RunPublication.run_id == run.id, RunPublication.unit_id == unit_of(session, "中央", "資訊管理學系").id))]
     capped = [p for p in pubs if p.get("self_citations")]
     assert capped and all(p["citations"] == 0 and p["self_citations"] < 100 for p in capped)
+
+
+def _scival_drops(respx_mock, drop):
+    """SciVal 不回傳 drop 裡的論文（模擬 Scopus 新收錄、SciVal 尚未更新）。"""
+    from functools import partial
+
+    from tests.elsevier_fixtures import SCIVAL_URL, scival_handler
+    respx_mock.get(url__regex=SCIVAL_URL).mock(side_effect=partial(scival_handler, drop=drop))
+
+
+async def test_scival_missing_lists_ids_and_marks_unchanged_refetch(session, session_factory, respx_mock):
+    from app.runs.anomaly import UNCHANGED_AFTER_REFETCH
+    from tests.elsevier_fixtures import ids67
+
+    missing = ids67()[0]   # 中央資管的第一篇
+    FakeElsevier().install(respx_mock)
+    _scival_drops(respx_mock, {missing})   # 同樣的網址後加的取代先加的
+    run = make_run(session)
+    await execute_run(run.id, session_factory, fake_client())
+    [a] = anomalies(session, run.id, "scival_missing")
+    assert a.detail == f"Scopus 20 篇中有 1 篇 SciVal 沒有回傳指標（{missing}）"
+
+    recompute(session, run.id)   # 沒有重新抓取：不加註
+    session.expire_all()
+    assert anomalies(session, run.id, "scival_missing")[0].detail == a.detail
+
+    ncu = run_unit(session, run.id, "中央", "資訊管理學系")
+    await execute_run(run.id, session_factory, fake_client(), unit_ids={ncu.unit_id}, use_cache=False)
+    session.expire_all()
+    marked = f"{a.detail}；{UNCHANGED_AFTER_REFETCH['scival_missing']}"
+    assert anomalies(session, run.id, "scival_missing")[0].detail == marked
+
+    recompute(session, run.id)   # 之後重算也保留註記
+    session.expire_all()
+    assert anomalies(session, run.id, "scival_missing")[0].detail == marked
+
+
+async def test_scival_missing_ids_truncated(session, session_factory, respx_mock):
+    from tests.elsevier_fixtures import ids67
+
+    drop = ids67()[:7]
+    FakeElsevier().install(respx_mock)
+    _scival_drops(respx_mock, set(drop))   # 同樣的網址後加的取代先加的
+    run = make_run(session)
+    await execute_run(run.id, session_factory, fake_client())
+    [a] = anomalies(session, run.id, "scival_missing")
+    assert a.detail == f"Scopus 20 篇中有 7 篇 SciVal 沒有回傳指標（{'、'.join(sorted(drop)[:5])} 等）"

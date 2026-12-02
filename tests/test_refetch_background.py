@@ -151,3 +151,28 @@ def test_cancelled_refetch_resets_units(client, web_done_run):
     with factory() as s:
         assert s.get(Run, web_done_run).status == "done"
         assert _ru(s, web_done_run, "台大").status == "pending"
+
+
+def test_anomaly_refetch_button_says_whether_it_helped(client, web_done_run, monkeypatch):
+    """待確認頁按「重新抓取」後：問題還在顯示結果相同，消失了顯示已補齊。"""
+    from app.db.models import Anomaly
+
+    factory = client.app.state.session_factory
+    with factory() as s:
+        unit_id = _ru(s, web_done_run, "台大").unit_id
+        s.add(Anomaly(run_id=web_done_run, unit_id=unit_id, kind="scival_missing", detail="x", status="open"))
+        s.commit()
+    monkeypatch.setattr(client.app.state.run_manager, "refetching", lambda run_id: Refetch(finished=[unit_id]))
+    url = f"/runs/{web_done_run}/units/{unit_id}/refetch"
+    same = client.get(url + "?kind=scival_missing").text
+    assert "結果相同" in same and "SciVal 尚未收錄" in same and "已重新抓取" not in same
+    page = client.get(f"/runs/{web_done_run}?ind=anomalies").text
+    assert "結果相同" in page
+    assert "✓ 已解決" in client.get(url + "?kind=zero_results").text   # 其他類型：這個單位沒有這個問題
+    with factory() as s:
+        s.query(Anomaly).filter_by(run_id=web_done_run, unit_id=unit_id).delete()
+        s.commit()
+    assert "已補齊" in client.get(url + "?kind=scival_missing").text
+    assert "已重新抓取" in client.get(url).text   # 進度表上的按鈕不變
+    monkeypatch.setattr(client.app.state.run_manager, "refetching", lambda run_id: Refetch(active={unit_id}))
+    assert f'hx-get="{url}?kind=scival_missing"' in client.get(url + "?kind=scival_missing").text   # 輪詢時帶著類型

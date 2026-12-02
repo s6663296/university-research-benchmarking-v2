@@ -1,9 +1,14 @@
 {# 重新抓取按鈕：按下後在背景抓取，原地顯示排隊／抓取中，每 2 秒更新 #}
-{% set url = "/runs/%d/units/%d/refetch" % (run_id, unit_id) %}
+{# kind：待確認頁帶著問題類型，抓完後說明問題還在（unchanged）或已消失（resolved） #}
+{% set url = "/runs/%d/units/%d/refetch" % (run_id, unit_id) + ("?kind=" ~ kind if kind else "") %}
 {% if state in ("queued", "active") %}
 <span class="refetch-state" role="status" hx-get="{{ url }}" hx-trigger="every 2s" hx-swap="outerHTML"><span class="spinner" aria-hidden="true"></span>{{ "抓取中" if state == "active" else "排隊中" }}</span>
 {% elif state == "done" %}
 <span class="refetch-state ok" role="status">✓ 已重新抓取</span>
+{% elif state == "unchanged" %}
+<span class="refetch-state note" role="status">{{ "結果相同：SciVal 尚未收錄，要等每週更新" if kind == "scival_missing" else "結果相同，可標為已確認" }}</span>
+{% elif state == "resolved" %}
+<span class="refetch-state ok" role="status">✓ {{ "已補齊" if kind == "scival_missing" else "已解決" }}</span>
 {% elif state == "failed" %}
 <span class="refetch-state error" role="status">✖ 抓取失敗</span>
 {% elif state == "busy" %}

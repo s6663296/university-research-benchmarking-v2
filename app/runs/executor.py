@@ -23,7 +23,7 @@ from app.elsevier.selfcite import get_strategy
 from app.mapping.service import units_of
 from app.metrics.compute import compute_unit, rank
 from app.metrics.indicators import INDICATORS, importance_note
-from app.runs.anomaly import detect
+from app.runs.anomaly import detect, mark_unchanged
 from app.runs.scope import RunConfig, build_groups
 
 # 單位抓取中的狀態：先 Scopus 取 EID，再 SciVal 取指標，最後排除自我引用（"fetching" 為舊版資料庫的狀態）
@@ -53,7 +53,7 @@ def unit_pubs(session: Session, run_id: int, unit_id: int) -> list[PubMetrics]:
     return [pub_from_json(r.scopus_id, r.metrics_json) for r in rows]
 
 
-def recompute(session: Session, run_id: int) -> None:
+def recompute(session: Session, run_id: int, refetched: frozenset[int] | set[int] = frozenset()) -> None:
     """依目前抓到的資料重算所有結果與異常；已確認的異常保留。"""
     run = session.get(Run, run_id)
     cfg = RunConfig.from_json(run.scope_json)
@@ -74,11 +74,17 @@ def recompute(session: Session, run_id: int) -> None:
                 session.add(Result(run_id=run_id, unit_id=u, comparison=group.comparison, indicator_id=ind.id,
                                    value=vals[u], raw=v.raw[ind.id] if v else None, rank=ranks[u]))
 
-    confirmed = {(a.unit_id, a.kind) for a in session.scalars(
-        select(Anomaly).where(Anomaly.run_id == run_id, Anomaly.status == "confirmed"))}
+    confirmed, before = set(), {}
+    for a in session.scalars(select(Anomaly).where(Anomaly.run_id == run_id)):
+        if a.status == "confirmed":
+            confirmed.add((a.unit_id, a.kind))
+        else:
+            before[a.unit_id, a.kind] = a.detail
     session.execute(delete(Anomaly).where(Anomaly.run_id == run_id, Anomaly.status != "confirmed"))
     threshold = float(get_setting(session, "anomaly_change_threshold"))
-    session.add_all(a for a in detect(session, run_id, threshold) if (a.unit_id, a.kind) not in confirmed)
+    found = [a for a in detect(session, run_id, threshold) if (a.unit_id, a.kind) not in confirmed]
+    mark_unchanged(found, before, refetched)   # refetched：這次重新抓取的單位
+    session.add_all(found)
     session.commit()
 
 
@@ -134,8 +140,10 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
         # 校名互相包含的學校（台大 ⊂ 台科大）：查詢分不出來的論文要逐篇讀機構全文
         schools = school_names(u.dept_en for u in units_of(s, run.mapping_version_id))
         overlaps: dict[str, Overlap | MultiOverlap | None] = {}
+        fetched_units: set[int] = set()
         for ru in s.scalars(q.order_by(RunUnit.id)):
             by_query[ru.query].append(ru.id)
+            fetched_units.add(ru.unit_id)
             overlaps.setdefault(ru.query, overlap_of(s.get(Unit, ru.unit_id).dept_en, schools))
             if only_unfinished and ru.eid_count is not None:
                 scopus_done.add(ru.id)
@@ -243,7 +251,7 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
     try:
         await asyncio.gather(*(fetch(q, ids) for q, ids in by_query.items()))
         with session_factory() as s:
-            recompute(s, run_id)
+            recompute(s, run_id, fetched_units)
             run = s.get(Run, run_id)
             _write_notes(s, run, fetcher.data_source)
             run.status = "done"
