@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from lxml import etree
 from pptx import Presentation
+from pptx.presentation import Presentation as Deck
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION, XL_MARKER_STYLE
 from pptx.dml.color import RGBColor
@@ -803,7 +804,7 @@ class ReportBuilder(DeckBuilder):
         kicker = f"{self.numbers['ai']}. 總結與建議"
         self.ai_pages(f"{self.ncu_dept}總結與建議", kicker, kicker, "本系所變化", self.ai_text)
 
-    def build(self, out_path: Path) -> Path:
+    def compose(self) -> Deck:
         self.cover()
         self.toc()
         if self.funding.has_data:
@@ -821,8 +822,11 @@ class ReportBuilder(DeckBuilder):
         if self.ai_text:
             self.ai_page()
         self._footer(f"{NCU_SHEET} {self.college} {self.ncu_dept}｜{self.period} 論文表現分析")
+        return self.prs
+
+    def build(self, out_path: Path) -> Path:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        self.prs.save(out_path)
+        self.compose().save(out_path)
         return out_path
 
 

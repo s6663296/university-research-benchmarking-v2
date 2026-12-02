@@ -4,6 +4,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pptx.presentation import Presentation as Deck
 from sqlalchemy.orm import Session
 
 from app.db.models import Run
@@ -24,7 +25,7 @@ class CollegeReportBuilder(DeckBuilder):
         self.college, self.ai_text = college, ai_text
         self.period = _period(self.run)
 
-    def build(self, out_path: Path) -> Path:
+    def compose(self) -> Deck:
         self._cover("員額小組論文資料", f"{NCU_SHEET}{self.college}",
                     f"{self.period} 論文指標全院總結\n{date.today().strftime('%Y/%m/%d')}")
         if self.ai_text.challenges is None and self.ai_text.rival_changes is None:  # 舊版單欄文字
@@ -37,8 +38,11 @@ class CollegeReportBuilder(DeckBuilder):
         else:
             self.ai_pages("全院總結", "I. 全院總結", "II. 與前期比較", "本院變化", self.ai_text)
         self._footer(f"{NCU_SHEET} {self.college}｜{self.period} 論文指標全院總結")
+        return self.prs
+
+    def build(self, out_path: Path) -> Path:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        self.prs.save(out_path)
+        self.compose().save(out_path)
         return out_path
 
 

@@ -171,11 +171,10 @@ def test_web_all_packages_and_unknown_dept(client, web_done_run):
     assert client.post(f"/runs/{web_done_run}/exports/nope/dept/{DEPT}").status_code == 404
 
 
-def test_downloads_tab_lists_packages_and_default_template_notice(client, web_done_run):
+def test_downloads_tab_lists_packages(client, web_done_run):
     text = client.get(f"/runs/{web_done_run}?ind=downloads").text
     assert f'data-export="/runs/{web_done_run}/exports/packages"' in text
     assert f"/exports/package/dept/%E8%B3%87" in text        # 系所名稱經過 URL 編碼
-    assert 'href="/letter-template">給各位主任所長.docx<' in text
 
 
 def test_upload_and_reset_letter_template(client, web_done_run):
@@ -186,7 +185,6 @@ def test_upload_and_reset_letter_template(client, web_done_run):
     assert r.status_code == 200 and "已換成新的信件範本" in r.text and "給各位主任所長_確認版.docx" in r.text
     assert "改回內建範本" in r.text and r.text.count('class="is-found"') == 2   # OOO、XXX
     assert "<p>各位主任：請填 <mark>OOO</mark> 與 <mark>XXX</mark></p>" in r.text   # 範本內文預覽
-    assert "給各位主任所長_確認版.docx<" in client.get(f"/runs/{web_done_run}?ind=downloads").text
     assert client.get("/letter-template/file").content == data
 
     url = f"/runs/{web_done_run}/exports/package/dept/{DEPT}"
@@ -198,7 +196,6 @@ def test_upload_and_reset_letter_template(client, web_done_run):
 
     r = client.post("/letter-template/reset")
     assert "已改回系統內建範本" in r.text and "改回內建範本</button>" not in r.text
-    assert 'href="/letter-template">給各位主任所長.docx<' in client.get(f"/runs/{web_done_run}?ind=downloads").text
 
 
 def test_letter_template_rejects_non_docx(client):

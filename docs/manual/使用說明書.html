@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>分析系統使用說明書</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a reference manual people return to when they forget a step
+   IDEA the system's own home-page pipeline, printed as the manual's spine
+   PICTURE the eight pipeline stations as one route; each station links to its chapter
+   COLOUR white ground, ink #17202b, sober blue #1f5aa6, amber #b86e00 for warnings
+   TYPE Noto Sans TC 900 for titles + Noto Sans TC for text
+   LAYOUT laptop: title band, route full width, then sticky contents left + text right; phone: stacked, route vertical */
+:root{color-scheme:light;--bg:#ffffff;--ink:#17202b;--soft:#5a6573;--line:#dfe4ea;--blue:#1f5aa6;--tint:#eef3fa;--warn:#b86e00;--warnbg:#fff6e8;--done:#2b7a4b}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{padding-block:40px 28px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(30px,4.2vw,46px);line-height:1.15;letter-spacing:-.01em;font-weight:900;margin:0 0 10px}
+.lead{font-size:17px;color:var(--soft);max-width:60em;margin:0}
+.route{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0}
+.route li{position:relative;padding:0 6px 0 0}
+.route a{display:block;text-decoration:none;color:inherit;padding:0 4px 0 0}
+.route .dot{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--blue);color:var(--bg);font-weight:700;font-size:17px;position:relative;z-index:1}
+.route li.opt .dot{background:var(--bg);color:var(--blue);border:2px dashed var(--blue)}
+.route li::before{content:"";position:absolute;top:19px;left:40px;right:0;height:2px;background:var(--blue)}
+.route li:last-child::before{display:none}
+.route b{display:block;margin-top:10px;font-size:15px;line-height:1.35}
+.route small{display:block;color:var(--soft);font-size:13px;line-height:1.45;margin-top:4px}
+.route .phase{font-size:13px;color:var(--blue);font-weight:700;margin-top:2px}
+.phases{display:grid;grid-template-columns:3fr 1fr 4fr;gap:12px;margin-top:18px;font-size:13px;color:var(--soft)}
+.phases span{border-top:3px solid var(--line);padding-top:6px}
+.phases span:nth-child(2){border-color:var(--blue)}
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px;padding-block:32px 72px}
+nav.toc{position:sticky;top:16px;align-self:start;font-size:14px;line-height:1.5;max-height:calc(100vh - 32px);overflow:auto}
+nav.toc p{font-weight:700;margin:0 0 8px}
+nav.toc a{display:block;color:var(--soft);text-decoration:none;padding:5px 0 5px 12px;border-left:2px solid var(--line)}
+nav.toc a:hover{color:var(--blue);border-color:var(--blue)}
+main{max-width:820px}
+section{padding-top:8px;margin-bottom:44px;scroll-margin-top:16px}
+h2{font-size:26px;line-height:1.3;font-weight:900;margin:0 0 6px;padding-top:20px;border-top:1px solid var(--line)}
+h2 .n{color:var(--blue);margin-right:10px}
+.point{color:var(--soft);margin:0 0 18px}
+h3{font-size:18px;margin:26px 0 8px;font-weight:700}
+p{margin:0 0 12px}
+ol,ul{padding-left:1.4em;margin:0 0 14px}
+li{margin-bottom:6px}
+.ui{display:inline-block;font-size:14px;line-height:1.4;padding:1px 8px;border:1px solid var(--line);border-radius:5px;background:var(--tint);white-space:nowrap;font-weight:500}
+.path{font-weight:700;color:var(--blue)}
+.note,.warn{border-left:4px solid var(--blue);background:var(--tint);padding:12px 16px;margin:14px 0 18px;border-radius:0 6px 6px 0}
+.warn{border-color:var(--warn);background:var(--warnbg)}
+.note>:last-child,.warn>:last-child{margin-bottom:0}
+.warn strong:first-child{color:var(--warn)}
+.scroll{overflow-x:auto;margin:10px 0 18px}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.55}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:700;border-bottom:2px solid var(--ink);white-space:nowrap}
+td:first-child{white-space:nowrap;font-weight:500}
+code{font-size:14px;background:var(--tint);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.faq details{border-bottom:1px solid var(--line);padding:12px 0}
+.faq summary{cursor:pointer;font-weight:700}
+.faq details p{margin:10px 0 0}
+footer{border-top:1px solid var(--line);padding-block:20px 36px;color:var(--soft);font-size:14px}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr);gap:0}nav.toc{position:static;max-height:none;margin-bottom:24px;columns:2;column-gap:20px}nav.toc p{column-span:all}}
+@media(max-width:720px){.route{grid-template-columns:minmax(0,1fr)}.route li{padding:0 0 18px 56px;min-height:58px}.route li::before{top:40px;bottom:0;left:19px;right:auto;width:2px;height:auto}.route .dot{position:absolute;left:0;top:0}.route b{margin-top:0}.phases{display:none}nav.toc{columns:1}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 6px}td:first-child{white-space:normal}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;white-space:normal}.stack td::before{content:attr(data-l);color:var(--soft);font-weight:400;flex:none}}
+
+@page{size:A4;margin:14mm 14mm 16mm}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-size:11pt;line-height:1.7}
+.band{padding-left:0;padding-right:0}
+header{padding-block:0 18px}
+.route{grid-template-columns:repeat(8,minmax(0,1fr))!important}
+.route li{padding:0 6px 0 0!important;min-height:0!important}
+.route li::before{top:19px!important;left:40px!important;right:0!important;bottom:auto!important;width:auto!important;height:2px!important}
+.route .dot{position:relative!important}
+.route b{margin-top:10px!important;font-size:13px}
+.phases{display:grid!important}
+.layout{display:block;padding-block:18px 0}
+nav.toc{position:static;max-height:none;columns:2;column-gap:28px;margin-bottom:8px;break-after:page}
+main{max-width:none}
+section{break-inside:auto;margin-bottom:24px}
+h2{break-after:avoid}
+h3{break-after:avoid}
+tr,.note,.warn,.qa{break-inside:avoid}
+.scroll{overflow:visible}
+.qa{border-bottom:1px solid var(--line);padding:8px 0}
+.qa h3{margin:0 0 4px;font-size:16px}
+.qa p{margin:0}
+a{color:inherit}
+</style>
+
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <h1>系所學術表現分析系統<br>使用說明書</h1>
+    <p class="lead">忘記怎麼操作時看這份。系統首頁的流程卡有 8 個步驟，本說明書照同樣的順序編排。按下面任一步驟，可以直接跳到該章。</p>
+    <ol class="route">
+      <li><a href="#s1"><span class="dot">1</span><b>對標學校資料表</b><small>上傳 mapping 表並確認沒有錯誤</small></a></li>
+      <li><a href="#s2"><span class="dot">2</span><b>教師人數統計表</b><small>上傳或從教育部下載教師數</small></a></li>
+      <li class="opt"><a href="#s3"><span class="dot">3</span><b>計畫經費統計表</b><small>選填，沒有就略過</small></a></li>
+      <li><a href="#s4"><span class="dot">4</span><b>建立分析</b><small>選期間、系所、比較範圍</small></a></li>
+      <li><a href="#s5"><span class="dot">5</span><b>取指標</b><small>系統自動向 Scopus／SciVal 抓資料</small></a></li>
+      <li><a href="#s5"><span class="dot">6</span><b>排除自我引用</b><small>系統自動處理</small></a></li>
+      <li><a href="#s6"><span class="dot">7</span><b>計算與異常確認</b><small>處理「待確認」的項目</small></a></li>
+      <li><a href="#s8"><span class="dot">8</span><b>產出</b><small>下載簡報、Excel、資料包</small></a></li>
+    </ol>
+    <div class="phases"><span>準備資料（每學期或資料更新時做一次）</span><span>設定分析</span><span>系統執行 → 你確認結果 → 下載</span></div>
+  </div>
+</header>
+
+<div class="band"><div class="wrap layout">
+<nav class="toc" aria-label="目錄">
+  <p>目錄</p>
+  <a href="#s0">開始之前</a>
+  <a href="#s1">1. 對標學校資料表</a>
+  <a href="#s2">2. 教師人數統計表</a>
+  <a href="#s3">3. 計畫經費統計表</a>
+  <a href="#s4">4. 建立分析</a>
+  <a href="#s5">5–6. 執行分析</a>
+  <a href="#s6">7. 計算與異常確認</a>
+  <a href="#s7">結果頁的各分頁</a>
+  <a href="#ai">AI 總結與圖表分析</a>
+  <a href="#s8">8. 下載產出</a>
+  <a href="#other">簡報文字、信件範本、版本紀錄</a>
+  <a href="#settings">設定</a>
+  <a href="#ind">指標與計算方式</a>
+  <a href="#faq">常見問題</a>
+</nav>
+
+<main>
+<section id="s0">
+  <h2>開始之前</h2>
+  <p class="point">系統裝在自己的電腦上，用瀏覽器操作。第一次使用要先填 API Key。</p>
+  <h3>使用條件</h3>
+  <ul>
+    <li><strong>一定要在校內網路，或連上學校 VPN。</strong>Elsevier 的 API 只能從校內使用，在校外直接開會抓不到資料。</li>
+    <li>Windows 10 或 11。用安裝檔安裝，不需要裝 Python，也不需要系統管理員權限。</li>
+  </ul>
+  <h3>開啟與關閉</h3>
+  <ol>
+    <li>從開始功能表或桌面捷徑開啟「系所學術表現分析系統」，瀏覽器會自動打開系統頁面。</li>
+    <li>系統在背景執行，右下角系統匣會出現它的圖示。瀏覽器分頁關掉沒關係，系統還在跑；要再打開，點系統匣圖示即可。</li>
+    <li>要完全結束時，在系統匣圖示上按右鍵，選 <span class="ui">結束</span>。<strong>分析還在跑的時候不要結束</strong>，不然要之後再按「繼續」。</li>
+  </ol>
+  <div class="note"><p>資料庫、API Key 和產出檔都放在 <code>%LOCALAPPDATA%\ResearchBenchmarking</code>。安裝新版本時直接執行新的安裝檔，資料會保留；解除安裝也不會刪掉這些資料。</p></div>
+  <h3>第一次使用：填 API Key</h3>
+  <ol>
+    <li>到上方選單的 <span class="path">設定</span>。</li>
+    <li>在「Elsevier API」的「API Key」欄位貼上 Key，按 <span class="ui">新增</span>。有多組 Key 可以都加進去，一組額度用完時系統會自動換下一組。</li>
+    <li>要用 AI 總結的話，在「Claude API」填 Claude 的 Key，按 <span class="ui">新增</span>。不用 AI 可以不填，其他功能不受影響。</li>
+    <li>回到 <span class="path">首頁</span>，在「API 連線狀態」按 <span class="ui">檢查連線</span>，確認連得上，並看各組 Key 剩下的額度。</li>
+  </ol>
+  <h3>首頁與選單</h3>
+  <p>上方選單依序是：<span class="path">首頁</span>、<span class="path">對標學校資料表</span>、<span class="path">教師人數統計表</span>、<span class="path">計畫經費統計表</span>、<span class="path">分析設定</span>、<span class="path">簡報目錄與備註</span>、<span class="path">信件範本</span>、<span class="path">版本紀錄</span>、<span class="path">設定</span>。</p>
+  <p>首頁有三塊：</p>
+  <ul>
+    <li><strong>流程卡</strong>：就是上面那 8 個步驟。每一步會顯示狀態：✔ 完成、● 進行中（會顯示百分比）、! 有需要注意的地方、✖ 錯誤，數字表示還沒做。<strong>點任一步就會跳到處理那一步的頁面。</strong>右下角有 <span class="ui">▶ 開始分析</span>、<span class="ui">❚❚ 暫停</span>、<span class="ui">▶ 繼續</span>、<span class="ui">停止</span> 和 <span class="ui">⚙</span>（分析設定）。</li>
+    <li><strong>API 連線狀態</strong>：各組 Key 能不能連、還剩多少額度。</li>
+    <li><strong>最近分析</strong>：最近幾次分析，點進去看結果；沒跑完的可以按 <span class="ui">▶ 繼續</span>。</li>
+  </ul>
+</section>
+
+<section id="s1">
+  <h2><span class="n">1</span>對標學校資料表</h2>
+  <p class="point">告訴系統要比較哪些學校、哪些系所，以及各系所在 Scopus 上的英文名稱。</p>
+  <h3>操作</h3>
+  <ol>
+    <li>到 <span class="path">對標學校資料表</span>，在「匯入」選擇最新的 <code>中大與他校mapping表.xlsx</code>，按 <span class="ui">上傳</span>。</li>
+    <li>看「檢查結果」：<strong>有錯誤時要先修正 Excel 再重新上傳</strong>，首頁第 1 步會顯示幾項錯誤。</li>
+    <li>看「與上一版的差異」，確認改動是你預期的。</li>
+    <li>看「Scopus 機構代碼」：校名互相包含的學校（例如台大和台科大）要靠機構代碼區分。開始分析時系統會自動查；顯示「待查」或查錯的，可以在該列輸入代碼後按 <span class="ui">指定</span>，輸入框會列出候選機構和篇數。</li>
+  </ol>
+  <h3>Excel 格式</h3>
+  <p>一間學校一個分頁，<strong>中大自己的系所放在「中央」分頁</strong>。每個分頁的欄位：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>學院</th><th>中大系所</th><th>（學校名）</th><th>系所中文名稱</th><th>系所英文名稱</th><th>備註</th></tr></thead>
+    <tbody><tr><td>管理學院</td><td>資訊管理學系</td><td>管理學院</td><td>資訊管理學系</td><td>Department of Information Management, National Taiwan University</td><td></td></tr>
+    <tr><td>管理學院</td><td>經濟學系</td><td>x</td><td>x</td><td>x</td><td></td></tr></tbody>
+  </table></div>
+  <ul>
+    <li>前兩欄是中大的學院與系所，系統用這兩欄把各校分頁對起來。</li>
+    <li>「系所英文名稱」就是 Scopus 的查詢條件，要跟 Scopus 上的單位名稱一致。</li>
+    <li>同一系所在 Scopus 上有多個名稱（改過名、寫法不同）時，用<strong>分號（;）</strong>隔開。兩個名稱都比對到的論文只算一次。</li>
+    <li>填 <code>x</code> 或留空，代表該校沒有對應系所，不列入比較。</li>
+  </ul>
+  <div class="note"><p><strong>建議：</strong>新增系所前，先在 Scopus 網頁用同樣的英文名稱查一次，確認篇數合理再放進表裡。</p></div>
+</section>
+
+<section id="s2">
+  <h2><span class="n">2</span>教師人數統計表</h2>
+  <p class="point">師均指標要除以教師數，資料來源是教育部大專校院校務資訊公開平台。</p>
+  <h3>取得資料：兩種方式擇一</h3>
+  <ul>
+    <li><strong>從教育部下載</strong>：到 <span class="path">教師人數統計表</span>，按 <span class="ui">從教育部下載</span>，系統會自動抓下來匯入，完成後也可以下載原始 xlsx 留存。</li>
+    <li><strong>手動上傳</strong>：從教育部平台下載「教 1-1. 專任教師數-以『系(所)』統計」的 xlsx，不用整理，直接在「匯入」按 <span class="ui">上傳</span>。</li>
+  </ul>
+  <p>一個檔案就包含多個學年度，匯入一次就好，建立分析時再選要用哪個學年度。</p>
+  <h3>處理對應不到的系所</h3>
+  <ol>
+    <li>「未對應的單位」會列出系統認不出來的系所。</li>
+    <li>從該校的單位清單挑出對應的單位，按 <span class="ui">對應</span>。可以選多個，人數會相加（例如一個系拆成好幾個組）。</li>
+    <li>對應過一次，系統就會記住，之後的學年度自動沿用。</li>
+  </ol>
+  <h3>修改人數</h3>
+  <p>在「各單位教師數」找到要改的那一筆，填新人數和<strong>原因</strong>，按 <span class="ui">修改</span>。原因會記錄下來，簡報註腳也會註明。</p>
+  <div class="note"><p>預設用「專任教師數-教師總數總計」欄位，要改成「專任助理教授以上人數」可以到 <span class="path">設定</span> 的「教師數採用欄位」調整。</p></div>
+</section>
+
+<section id="s3">
+  <h2><span class="n">3</span>計畫經費統計表（選填）</h2>
+  <p class="point">有上傳的話，簡報會多一章「國科會及產學計畫經費年平均」；沒上傳就略過，不影響其他內容。</p>
+  <ol>
+    <li>從計畫管理系統匯出「計畫基本資料」xlsx。</li>
+    <li>到 <span class="path">計畫經費統計表</span>，按 <span class="ui">上傳</span>。可以分年度上傳多個檔案，同一年度以最後上傳的為準。</li>
+    <li>「已匯入」列出已上傳的檔案，傳錯可以按 <span class="ui">刪除</span>。「各系所經費」可以先核對數字。</li>
+  </ol>
+  <ul>
+    <li>以「計畫主持人主聘單位二級」對應中大系所；只計國科會計畫和產學合作計畫。</li>
+    <li>年度用經分表的「年度」欄（民國年）。例如分析期間 2021–2025，對應 110–114 年度。缺少的年度會在簡報註腳標示，年平均只除以有資料的年度數。</li>
+  </ul>
+</section>
+
+<section id="s4">
+  <h2><span class="n">4</span>建立分析</h2>
+  <p class="point">決定這次要分析哪些系所、哪一段期間、跟誰比較。</p>
+  <p>到 <span class="path">分析設定</span>（或首頁流程卡第 4 步、右下角 <span class="ui">⚙</span>），依序設定：</p>
+  <h3>期間與教師數</h3>
+  <ul>
+    <li><strong>起、迄</strong>：論文的出版年份，預設是前 5 年。<strong>不能包含今年，起始年也不能早於 10 年前</strong>（SciVal 的限制）。</li>
+    <li><strong>教師數學年度</strong>：預設最新的學年度。</li>
+    <li><strong>不使用快取</strong>：一般不要勾。勾了會全部重新向 API 抓，會花比較多額度和時間；只有懷疑資料舊了才用。</li>
+  </ul>
+  <h3>學院與系所</h3>
+  <p>勾選要分析的系所，勾學院名稱會一次選整個學院。<span class="ui">全部清除</span> 可以重選。</p>
+  <h3>比較範圍（可複選）</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>選項</th><th>意思</th><th>怎麼設定</th></tr></thead>
+    <tbody>
+      <tr><td data-l="選項">對標學校比較</td><td data-l="意思">中大系所跟他校對應系所比較</td><td data-l="怎麼設定">在學校表格勾選每個系所要比較的學校。點欄標題會套用到全部系所，點列標題會勾選或取消該系所的全部學校</td></tr>
+      <tr><td data-l="選項">院內比較</td><td data-l="意思">同一學院內各系所互相比較</td><td data-l="怎麼設定">勾選要納入的系所；<span class="ui">全選</span> 或 <span class="ui">只留本次系所</span></td></tr>
+      <tr><td data-l="選項">自訂比較</td><td data-l="意思">自己挑任意單位放在一起比較</td><td data-l="怎麼設定">勾選要放進來的單位</td></tr>
+    </tbody>
+  </table></div>
+  <p>設定好按 <span class="ui">開始分析</span>。</p>
+  <div class="note"><p>每次分析都要重新選一次設定，系統不會自動沿用上一次，避免用錯舊設定。</p></div>
+</section>
+
+<section id="s5">
+  <h2><span class="n">5–6</span>執行分析：取指標、排除自我引用</h2>
+  <p class="point">這兩步由系統自動做，你只需要等，期間可以做別的事。</p>
+  <ul>
+    <li>首頁流程卡會顯示進度百分比和各單位的狀況。</li>
+    <li>系統會向 Scopus Search、SciVal 取得論文與指標，再處理自我引用。抓過的資料會存在快取，下次不用再花額度。</li>
+    <li>遇到 API 太忙（HTTP 429）時，系統會自動暫停、降速再重試，不用手動處理。所有 Key 的額度都用完時，會等到最早重置的那組 Key 恢復後自動繼續，這段期間系統要保持開著。</li>
+  </ul>
+  <h3>暫停、繼續、停止</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>按鈕</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td data-l="按鈕"><span class="ui">❚❚ 暫停</span></td><td data-l="作用">暫時停下，之後按 <span class="ui">▶ 繼續</span> 從原處接著跑</td></tr>
+      <tr><td data-l="按鈕"><span class="ui">停止</span></td><td data-l="作用">結束首頁上的這次分析，才能開始新的分析。已抓到的資料會保留，之後可以到該分析的頁面或「版本紀錄」按 <span class="ui">▶ 繼續</span> 補抓</td></tr>
+      <tr><td data-l="按鈕"><span class="ui">▶ 繼續</span></td><td data-l="作用">接著抓沒抓完或失敗的單位，已抓到的不會重抓</td></tr>
+    </tbody>
+  </table></div>
+  <div class="warn"><p><strong>注意：</strong>第一次分析某個學院時，系統要補齊所有論文的參考文獻，會比較久。物理系這類有上千位作者的大型合作論文，一篇就要下載好幾 MB。之後的分析會快很多。</p></div>
+</section>
+
+<section id="s6">
+  <h2><span class="n">7</span>計算與異常確認</h2>
+  <p class="point">查不到資料或數字異常時，系統不會當成 0，而是標成「待確認」，要你逐一看過。</p>
+  <ol>
+    <li>開啟該次分析的結果頁，切到 <span class="ui">待確認（n）</span> 分頁，括號裡是還沒處理的數量。</li>
+    <li>每一列有類型、單位和說明。先按 <span class="ui">重新抓取</span> 試一次，系統抓完會告訴你：
+      <ul>
+        <li><strong>✓ 已解決／已補齊</strong>：問題沒了。</li>
+        <li><strong>結果相同，可標為已確認</strong>：重抓也一樣，代表資料本來就是這樣。</li>
+        <li><strong>結果相同：SciVal 尚未收錄</strong>：論文太新，要等 SciVal 每週更新後再抓。</li>
+      </ul>
+    </li>
+    <li>確認沒問題後，在備註欄寫下原因（例如「該系 2022 年才成立」），按 <span class="ui">標為已確認</span>。</li>
+  </ol>
+  <p>全部處理完，首頁第 7 步就會變成 ✔。</p>
+</section>
+
+<section id="s7">
+  <h2>結果頁的各分頁</h2>
+  <p class="point">從首頁「最近分析」或 <span class="path">版本紀錄</span> 點進某次分析，就是結果頁。</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>分頁</th><th>內容</th></tr></thead>
+    <tbody>
+      <tr><td data-l="分頁">排名總表</td><td data-l="內容">各學院所有系所在每個指標的名次，一張表看完</td></tr>
+      <tr><td data-l="分頁">各指標分頁</td><td data-l="內容">論文總篇數師均、Q1 師均、Top 1%、Top 10%、FWCI、平均被引次數、國際合著，每個指標一頁，列出各比較群組的數值與排名</td></tr>
+      <tr><td data-l="分頁">逐年趨勢</td><td data-l="內容">本系所和各對標系所的逐年線圖，不另外花 API 額度。可以按 <span class="ui">放入系所簡報</span>，簡報就會多一章可在 PowerPoint 裡編輯的線圖</td></tr>
+      <tr><td data-l="分頁">計畫經費</td><td data-l="內容">有上傳經分表時的經費年平均，以及計入的計畫明細</td></tr>
+      <tr><td data-l="分頁">AI 總結</td><td data-l="內容">見下一章</td></tr>
+      <tr><td data-l="分頁">待確認（n）</td><td data-l="內容">見第 7 步</td></tr>
+      <tr><td data-l="分頁">版本備註</td><td data-l="內容">資料取得日期、資料來源、教師數學年度、自我引用處理方式、指標重要性。可以在「補充說明」寫下這次分析的背景，按 <span class="ui">儲存備註</span></td></tr>
+      <tr><td data-l="分頁">下載</td><td data-l="內容">見第 8 步</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="ai">
+  <h2>AI 總結與圖表分析</h2>
+  <p class="point">請 Claude 依系統算好的數字寫簡報文字。會產生費用，所以只有按了才會執行；也一定要你確認過才會放進簡報。</p>
+  <h3>產生 AI 總結</h3>
+  <ol>
+    <li>在結果頁切到 <span class="ui">AI 總結</span>。</li>
+    <li>上方「比較基準」選要跟哪一次分析比較。預設 <span class="ui">自動（上一期）</span>，會挑同一系所上一個期間的分析；沒有前期就只寫現況。</li>
+    <li>按 <span class="ui">全部產生</span>，系統會在背景寫這次分析的每個系所和每個學院，畫面會顯示進度。<strong>再按一次會全部重寫，並覆蓋你改過的文字。</strong></li>
+    <li>左邊點選系所或學院，右邊會顯示兩欄：<strong>現況／優勢</strong>、<strong>挑戰／機會</strong>。有前期資料時，下面還有<strong>本系所（本院）變化</strong>、<strong>競爭學校變化</strong>。紅字是 AI 標出的重點。</li>
+    <li>要修改就按編輯，改完按 <span class="ui">儲存</span>；不滿意可以按 <span class="ui">重新產生</span>，只重寫這一份。</li>
+  </ol>
+  <div class="warn">
+    <p><strong>以下情況不會放進簡報：</strong></p>
+    <ul>
+      <li>產生之後資料又改過（例如改了教師數、處理了待確認項目、換了經分表），該項會顯示「資料已更新，總結可能過時」。請重新產生。</li>
+      <li>改了文字但還沒按儲存。</li>
+      <li>更換「比較基準」之後，舊的總結也會變成過時。</li>
+    </ul>
+    <p>AI 只會看到系統算好的數字，被要求不可自己計算，但寫出來的文字還是要承辦人讀過再交出去。</p>
+  </div>
+  <h3>圖表分析（圖片）</h3>
+  <p>在 AI 總結分頁點選系所後，切到右邊上方的「圖表分析」，會依研發處過往簡報的版面產生圖片：</p>
+  <ul>
+    <li><strong>逐年趨勢</strong> 3 張：每張兩個指標的線圖，上方有圖表說明，下方有紅框重點。</li>
+    <li><strong>兩期比較表</strong>與<strong>兩期泡泡圖</strong>：要有前期資料才會出現。</li>
+  </ul>
+  <p>按 <span class="ui">產生圖表分析</span> 只產生這個系所；上方的 <span class="ui">全部產生圖表分析</span> 會依序產生每個系所。<span class="ui">編輯圖表說明</span> 可以改文字，<span class="ui">下載圖片</span> 存成 PNG。</p>
+  <div class="note"><p>圖表分析的圖片<strong>不會</strong>放進系所簡報，要用的話自己下載 PNG 貼到簡報裡。它跟 AI 總結分開產生，互不影響。</p></div>
+  <h3>AI 的語氣與模型</h3>
+  <p>到 <span class="path">設定</span> 的「Claude API」，可以換模型、調整思考程度，或修改「提示詞」來改變寫作風格，改完按 <span class="ui">儲存</span>。提示詞清空會回到預設。</p>
+</section>
+
+<section id="s8">
+  <h2><span class="n">8</span>下載產出</h2>
+  <p class="point">在結果頁切到 <span class="ui">下載</span>。</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>項目</th><th>內容</th><th>怎麼下載</th></tr></thead>
+    <tbody>
+      <tr><td data-l="項目">寄給各系所的資料</td><td data-l="內容">每個系所一包：給主任所長的信件（Word）、對標學校確認表、教師人數確認表、系所簡報</td><td data-l="怎麼下載">各系所 <span class="ui">下載 zip</span>，或 <span class="ui">下載全部系所</span>（每個系所一個資料夾）</td></tr>
+      <tr><td data-l="項目">簡報</td><td data-l="內容">每個系所一份 PowerPoint；有確認過的 AI 總結會放在最後一章「總結與建議」</td><td data-l="怎麼下載">點系所名稱，或 <span class="ui">下載全部簡報（zip）</span></td></tr>
+      <tr><td data-l="項目">全院總結簡報（AI）</td><td data-l="內容">每個學院一份，整理全院表現。不會放進任何系所簡報</td><td data-l="怎麼下載">要先在 AI 總結產生並確認全院總結，才能下載</td></tr>
+      <tr><td data-l="項目">Excel</td><td data-l="內容">整次分析的所有表格，含計畫經費、逐年趨勢工作表</td><td data-l="怎麼下載"><span class="ui">下載 xlsx</span></td></tr>
+    </tbody>
+  </table></div>
+  <h3>兩份確認表怎麼填</h3>
+  <p>表裡<strong>灰底</strong>是系統填好的，<strong>黃底</strong>請系所填寫：</p>
+  <ul>
+    <li><strong>對標學校確認表</strong>：系所填「是否合宜」、「建議調整的學校／系所」、「修正或新增的英文名稱」（多個以分號分隔）。</li>
+    <li><strong>教師人數確認表</strong>：系所填「修正後人數」、「修正理由」。</li>
+  </ul>
+  <p>系所回傳後，把修正內容更新到對標學校資料表和教師人數，再重新跑一次分析。</p>
+</section>
+
+<section id="other">
+  <h2>簡報文字、信件範本、版本紀錄</h2>
+  <p class="point">不用改程式，就能調整簡報上的文字和信件內容。</p>
+  <h3>簡報目錄與備註</h3>
+  <p>簡報每一頁都可以改：目錄名稱、目錄括號標註、標題下方的 ※ 說明、計算方式、資料註腳。改完按 <span class="ui">儲存</span>；改過的頁面可以按 <span class="ui">恢復預設</span>。修改會套用到之後下載的所有簡報。</p>
+  <h3>信件範本</h3>
+  <ol>
+    <li>到 <span class="path">信件範本</span>，可以預覽目前的信件內容，黃色標示的是會自動替換的地方。</li>
+    <li>研發處有新版信件時，按 <span class="ui">上傳新範本</span>，選 Word 檔（.docx）。要回到系統內建的信，按 <span class="ui">改回內建範本</span>。</li>
+  </ol>
+  <p>範本裡可以放這些標記，產生資料包時會換成實際內容：</p>
+  <div class="scroll"><table>
+    <thead><tr><th>標記</th><th>換成</th></tr></thead>
+    <tbody>
+      <tr><td><code>{{系所}}</code>、<code>{{學院}}</code>、<code>{{期間}}</code></td><td>系所名稱、所屬學院、分析期間</td></tr>
+      <tr><td><code>{{對標學校確認表}}</code> 或 <code>OOO</code></td><td>對標學校確認表的檔名</td></tr>
+      <tr><td><code>{{教師人數確認表}}</code> 或 <code>XXX</code></td><td>教師人數確認表的檔名</td></tr>
+    </tbody>
+  </table></div>
+  <h3>版本紀錄</h3>
+  <p>每次分析都會保存成一個版本，列出期間、系所、比較範圍、狀態和用掉的 API 額度（滑鼠移到數字上可以看各支 API 的細項）。可以點進去看當時的結果、重新下載，沒跑完的按 <span class="ui">▶ 繼續</span>，不要的按 <span class="ui">刪除</span>。</p>
+</section>
+
+<section id="settings">
+  <h2>設定</h2>
+  <p class="point">大部分不用動。最常用到的是 API Key 和排除自我引用方式。</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>區塊</th><th>可以做什麼</th></tr></thead>
+    <tbody>
+      <tr><td data-l="區塊">Elsevier API</td><td data-l="可以做什麼">新增、刪除 API Key。勾選「負載平衡」時，請求會平均分給各組 Key 同時送出</td></tr>
+      <tr><td data-l="區塊">Claude API</td><td data-l="可以做什麼">Claude Key、模型、思考程度、提示詞</td></tr>
+      <tr><td data-l="區塊">抓取與計算</td><td data-l="可以做什麼">每秒請求數、同時請求數、重試次數、快取天數等。<strong>常被限速時</strong>，把「每組 Key 每支 API 每秒請求數」或「同時請求數上限」調低。另有「篇數變化門檻」（多大的變化算異常）、「排名總表標紅名次」</td></tr>
+      <tr><td data-l="區塊">教師數採用欄位</td><td data-l="可以做什麼">教師總數，或專任助理教授以上人數</td></tr>
+      <tr><td data-l="區塊">排除自我引用方式</td><td data-l="可以做什麼">見下表</td></tr>
+    </tbody>
+  </table></div>
+  <p>改完記得按 <span class="ui">儲存設定</span>。</p>
+  <h3>排除自我引用方式</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>選項</th><th>怎麼算</th></tr></thead>
+    <tbody>
+      <tr><td data-l="選項">REF() 篩選＋只抓篩出論文的參考文獻（預設）</td><td data-l="怎麼算">只排除本單位論文之間的互相引用，結果與 SciVal 網頁取消勾選「Include self-citations」相同。先篩出有引用本單位的論文，只抓這些論文的參考文獻，比較省額度</td></tr>
+      <tr><td data-l="選項">抓全部論文的參考文獻</td><td data-l="怎麼算">定義和數字跟預設相同，只是抓全部論文的參考文獻，比較花額度</td></tr>
+      <tr><td data-l="選項">Scopus Citation Overview（任一共同作者）</td><td data-l="怎麼算">引用文和被引文只要有任一共同作者就算自我引用，不限本單位，扣掉的引用通常比較多。需要有開通權限的 API Key</td></tr>
+      <tr><td data-l="選項">不排除自我引用</td><td data-l="怎麼算">用含自我引用的被引數</td></tr>
+    </tbody>
+  </table></div>
+  <div class="warn">
+    <p><strong>危險操作：</strong>設定頁最下面有兩個紅色按鈕，按了無法復原。</p>
+    <ul>
+      <li><span class="ui">清除參考文獻快取</span>：之後要重新花額度抓參考文獻。</li>
+      <li><span class="ui">清除所有資料</span>：API Key、對標學校資料表、教師數和所有分析結果都會刪掉（參考文獻快取保留）。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="ind">
+  <h2>指標與計算方式</h2>
+  <p class="point">篇數都是整個期間的總和，師均直接除以單一學年度的教師數，不再除以年數。所有數字四捨五入到小數第二位。</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>指標</th><th>計算</th><th>對應</th></tr></thead>
+    <tbody>
+      <tr><td data-l="指標">論文總篇數師均</td><td data-l="計算">期間總篇數 ÷ 單年教師數</td><td data-l="對應">QS、THE</td></tr>
+      <tr><td data-l="指標">Q1 師均</td><td data-l="計算">CiteScore 前 25% 期刊篇數 ÷ 單年教師數</td><td data-l="對應">高教深耕</td></tr>
+      <tr><td data-l="指標">Top 1% 篇數師均</td><td data-l="計算">被引數達全球前 1% 的篇數 ÷ 單年教師數</td><td data-l="對應">THE、高教深耕</td></tr>
+      <tr><td data-l="指標">Top 10% 篇數師均</td><td data-l="計算">被引數達全球前 10% 的篇數 ÷ 單年教師數</td><td data-l="對應">THE</td></tr>
+      <tr><td data-l="指標">FWCI</td><td data-l="計算">逐篇 FWCI 平均</td><td data-l="對應">THE、高教深耕</td></tr>
+      <tr><td data-l="指標">平均論文被引次數（排除自我引用）</td><td data-l="計算">被引數 ÷ 總篇數</td><td data-l="對應">QS</td></tr>
+      <tr><td data-l="指標">國際合著篇數師均</td><td data-l="計算">國際合著篇數 ÷ 單年教師數</td><td data-l="對應">QS、THE、高教深耕</td></tr>
+    </tbody>
+  </table></div>
+  <p>Scopus 查詢限定 Country/territory = Taiwan，包含所有文獻類型。</p>
+</section>
+
+<section id="faq" class="faq">
+  <h2>常見問題</h2>
+  <div class="qa"><h3>抓不到任何資料，或「檢查連線」失敗</h3><p>先確認是在校內網路或已連上學校 VPN。再到 <span class="path">設定</span> 確認 API Key 有填、沒有過期。</p></div>
+  <div class="qa"><h3>分析跑到一半失敗了</h3><p>已抓到的資料都會保留。到該分析的結果頁或 <span class="path">版本紀錄</span> 按 <span class="ui">▶ 繼續</span>，系統只會補抓失敗的部分。</p></div>
+  <div class="qa"><h3>一直被限速（HTTP 429），跑得很慢</h3><p>系統會自動降速重試，通常等一下就好。如果經常發生，到 <span class="path">設定</span> 調低「每組 Key 每支 API 每秒請求數」或「同時請求數上限」，或多加幾組 API Key。</p></div>
+  <div class="qa"><h3>首頁顯示額度用完</h3><p>系統會顯示重置時間，等到重置後會自動繼續，這段期間系統要保持開著。也可以在設定加入其他 Key。</p></div>
+  <div class="qa"><h3>簡報裡沒有 AI 總結那一頁</h3><p>到 AI 總結分頁檢查：是否已產生、是否顯示「可能過時」、改過的文字是否已按儲存。過時或沒儲存的總結不會放進簡報。</p></div>
+  <div class="qa"><h3>全院總結簡報不能下載</h3><p>要先在 AI 總結分頁產生該學院的全院總結，並且不是過時狀態。</p></div>
+  <div class="qa"><h3>數字跟 SciVal 網頁對不起來</h3><p>先到結果頁的「版本備註」看這次用的是哪種排除自我引用方式。預設方式與 SciVal 網頁一致；選了 Scopus Citation Overview 的話，定義不同，數字本來就會有差。也要確認期間、教師數學年度和系所英文名稱一致。</p></div>
+  <div class="qa"><h3>改了教師數或處理完待確認，數字會自動更新嗎</h3><p>會，結果頁和簡報會用最新的數字。但已經產生的 AI 總結會標成「可能過時」，要重新產生。</p></div>
+  <div class="qa"><h3>換了一台電腦，資料怎麼搬</h3><p>把舊電腦的 <code>%LOCALAPPDATA%\ResearchBenchmarking</code> 整個資料夾複製到新電腦的同一個位置，再安裝系統即可。</p></div>
+</section>
+</main>
+</div></div>
+
+<footer class="band"><div class="wrap">系所學術表現分析系統・國立中央大學研發處。本說明依 2026 年 12 月 2 日的系統版本撰寫，畫面若有調整，以系統實際顯示為準。</div></footer>
+
+</body>
+</html>
