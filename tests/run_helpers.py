@@ -12,7 +12,7 @@ from app.runs.scope import RunConfig
 from app.runs.service import create_run
 from app.teachers.moe import import_moe
 from app.teachers.service import auto_link
-from tests.elsevier_fixtures import ABSTRACT_URL, SCIVAL_URL, SCOPUS_URL, abstract_full, ids67, scival_handler
+from tests.elsevier_fixtures import ABSTRACT_URL, CITATION_OVERVIEW_URL, SCIVAL_URL, SCOPUS_URL, abstract_full, ids67, scival_handler
 from tests.mapping_builder import sample_mapping
 from tests.moe_builder import sample_moe
 
@@ -48,6 +48,7 @@ class FakeElsevier:
     """依查詢字串回傳論文；fail 中的關鍵字回傳指定的 HTTP 狀態；refs 是論文 → 它引用的 Scopus ID。
 
     abstract_status：Abstract Retrieval 一律回這個 HTTP 狀態（模擬排除自我引用這一步失敗）。
+    co_self：Citation Overview 的每篇自我引用數（含自引一律回 100 次，排除時回 100 減此數）；co_status 同 abstract_status。
     """
     papers: dict = field(default_factory=lambda: dict(PAPERS))
     fail: dict = field(default_factory=dict)
@@ -55,6 +56,8 @@ class FakeElsevier:
     abstract_status: int | None = None
     scopus_calls: list = field(default_factory=list)
     abstract_calls: list = field(default_factory=list)
+    co_self: dict = field(default_factory=dict)
+    co_status: int | None = None
 
     @staticmethod
     def _found(ids: list[str]) -> httpx.Response:
@@ -88,9 +91,21 @@ class FakeElsevier:
         self.abstract_calls.append(sid)
         return httpx.Response(200, json=abstract_full(self.refs.get(sid, [])))
 
+    def citation_overview(self, request: httpx.Request) -> httpx.Response:
+        if self.co_status is not None:   # 403 時與實際一樣帶「沒開通」的狀態
+            return httpx.Response(self.co_status, headers={"X-ELS-Status": "AUTHENTICATION_ERROR"}
+                                  if self.co_status == 403 else {})
+        exclude = request.url.params.get("citation") == "exclude-self"
+        infos = [{"dc:identifier": f"SCOPUS_ID:{i}", "pcc": "0", "lcc": "0",
+                  "rangeCount": str(100 - (self.co_self.get(i, 0) if exclude else 0))}
+                 for i in request.url.params["scopus_id"].split(",")]
+        return httpx.Response(200, json={"abstract-citations-response": {
+            "citeInfoMatrix": {"citeInfoMatrixXML": {"citationMatrix": {"citeInfo": infos}}}}})
+
     def install(self, respx_mock) -> None:
         respx_mock.get(url__regex=SCOPUS_URL).mock(side_effect=self.scopus)
         respx_mock.get(url__regex=ABSTRACT_URL).mock(side_effect=self.abstract)
+        respx_mock.get(url__regex=CITATION_OVERVIEW_URL).mock(side_effect=self.citation_overview)
         respx_mock.get(url__regex=SCIVAL_URL).mock(side_effect=scival_handler)
 
 

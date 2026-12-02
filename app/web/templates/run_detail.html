@@ -160,7 +160,7 @@
         <form method="post" action="/runs/{{ run.id }}/anomalies/{{ x.a.id }}" class="inline">
           <input type="text" name="note" placeholder="備註" size="16"><button type="submit" class="secondary">標為已確認</button>
         </form>
-        {% if x.unit %}{% with run_id=run.id, unit_id=x.unit.id, state=refetch_state(x.unit.id) %}{% include "_refetch_button.html" %}{% endwith %}{% endif %}
+        {% if x.unit %}{% with run_id=run.id, unit_id=x.unit.id, kind=x.a.kind, state=refetch_state(x.unit.id, x.a.kind) %}{% include "_refetch_button.html" %}{% endwith %}{% endif %}
       {% endif %}</td>
     </tr>
     {% endfor %}

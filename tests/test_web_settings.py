@@ -316,3 +316,12 @@ def test_home_quota_panel_polls_saved_values_only_while_running(client, web_done
         s.commit()
     client.app.state.run_manager.is_running = lambda run_id: True
     assert 'hx-trigger="load, every 2s"' in quota_div()
+
+
+def test_citation_overview_strategy_can_be_saved(client):
+    from app.db.settings_store import get_setting
+
+    assert "Scopus Citation Overview" in client.get("/settings").text
+    assert form(client, self_citation_strategy="scopus_co_exclude_self").status_code == 200
+    with client.app.state.session_factory() as s:
+        assert get_setting(s, "self_citation_strategy") == "scopus_co_exclude_self"

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.models import Anomaly, Result, Run, RunPublication, RunUnit, Unit
 from app.db.settings_store import get_setting, set_setting
 from app.elsevier.client import ElsevierClient, ElsevierError
+from app.elsevier.citation_overview import CitationOverviewSelfCitations
 from app.elsevier.inset_selfcite import InSetSelfCitations
 from app.elsevier.ref_selfcite import RefSelfCitations
 from app.elsevier.quota import API_LABELS
@@ -22,7 +23,7 @@ from app.elsevier.selfcite import get_strategy
 from app.mapping.service import units_of
 from app.metrics.compute import compute_unit, rank
 from app.metrics.indicators import INDICATORS, importance_note
-from app.runs.anomaly import detect
+from app.runs.anomaly import detect, mark_unchanged
 from app.runs.scope import RunConfig, build_groups
 
 # 單位抓取中的狀態：先 Scopus 取 EID，再 SciVal 取指標，最後排除自我引用（"fetching" 為舊版資料庫的狀態）
@@ -52,7 +53,7 @@ def unit_pubs(session: Session, run_id: int, unit_id: int) -> list[PubMetrics]:
     return [pub_from_json(r.scopus_id, r.metrics_json) for r in rows]
 
 
-def recompute(session: Session, run_id: int) -> None:
+def recompute(session: Session, run_id: int, refetched: frozenset[int] | set[int] = frozenset()) -> None:
     """依目前抓到的資料重算所有結果與異常；已確認的異常保留。"""
     run = session.get(Run, run_id)
     cfg = RunConfig.from_json(run.scope_json)
@@ -73,11 +74,17 @@ def recompute(session: Session, run_id: int) -> None:
                 session.add(Result(run_id=run_id, unit_id=u, comparison=group.comparison, indicator_id=ind.id,
                                    value=vals[u], raw=v.raw[ind.id] if v else None, rank=ranks[u]))
 
-    confirmed = {(a.unit_id, a.kind) for a in session.scalars(
-        select(Anomaly).where(Anomaly.run_id == run_id, Anomaly.status == "confirmed"))}
+    confirmed, before = set(), {}
+    for a in session.scalars(select(Anomaly).where(Anomaly.run_id == run_id)):
+        if a.status == "confirmed":
+            confirmed.add((a.unit_id, a.kind))
+        else:
+            before[a.unit_id, a.kind] = a.detail
     session.execute(delete(Anomaly).where(Anomaly.run_id == run_id, Anomaly.status != "confirmed"))
     threshold = float(get_setting(session, "anomaly_change_threshold"))
-    session.add_all(a for a in detect(session, run_id, threshold) if (a.unit_id, a.kind) not in confirmed)
+    found = [a for a in detect(session, run_id, threshold) if (a.unit_id, a.kind) not in confirmed]
+    mark_unchanged(found, before, refetched)   # refetched：這次重新抓取的單位
+    session.add_all(found)
     session.commit()
 
 
@@ -104,6 +111,7 @@ def _write_notes(session: Session, run: Run, data_source: dict) -> None:
         scival_updated=updated,
         source="Scopus Search API、SciVal Publication Metrics API"
                + ("、Scopus Abstract Retrieval API（參考文獻）" if strategy.in_set else "")
+               + ("、Scopus Citation Overview API" if strategy.citation_overview else "")
                + (f"；SciVal 資料更新日 {updated}" if updated else ""),
         importance={i.id: importance_note(i) for i in INDICATORS},
         self_citation=strategy.label,
@@ -132,12 +140,15 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
         # 校名互相包含的學校（台大 ⊂ 台科大）：查詢分不出來的論文要逐篇讀機構全文
         schools = school_names(u.dept_en for u in units_of(s, run.mapping_version_id))
         overlaps: dict[str, Overlap | MultiOverlap | None] = {}
+        fetched_units: set[int] = set()
         for ru in s.scalars(q.order_by(RunUnit.id)):
             by_query[ru.query].append(ru.id)
+            fetched_units.add(ru.unit_id)
             overlaps.setdefault(ru.query, overlap_of(s.get(Unit, ru.unit_id).dept_en, schools))
             if only_unfinished and ru.eid_count is not None:
                 scopus_done.add(ru.id)
         strategy = get_strategy(run.self_citation_strategy)
+        period_from = run.period_from
         _, cite_range = scival_year_ranges(run.period_from, run.period_to, run.created_at.year)
         # 一次只處理幾個單位：全校分析時不會所有單位同時湧入，進度也會逐一完成而不是全部卡在半途。
         # 負載平衡時請求會分散到各組 Key 並行送出，同時處理的單位數也跟著乘上 Key 的組數
@@ -150,8 +161,11 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
     # 所以整批改用 cite_range，被引數與其他指標同一次請求。SciVal 逐篇指標忽略 includeSelfCitations，
     # 一律取含自我引用的數字，需要排除時再減去組內互引
     fetcher = MetricsFetcher(client, year_range=cite_range, include_self="true", use_cache=use_cache)
-    if not strategy.in_set:
+    if not strategy.excludes:
         in_set = None
+    elif strategy.citation_overview:   # 引用年從期間起始年到今年，總數另含之前與之後的引用
+        in_set = CitationOverviewSelfCitations(client, year_from=period_from, year_to=date.today().year,
+                                               use_cache=use_cache)
     elif strategy.ref_filter:
         in_set = RefSelfCitations(client, use_cache=use_cache)
     else:
@@ -199,7 +213,8 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
                 return
             for i, m in metrics.items():
                 if m.citations is not None:
-                    m.self_citations = selfs.get(i, 0)
+                    # 記實際扣掉的次數：Citation Overview 取自 Scopus，可能比 SciVal 被引數多
+                    m.self_citations = min(selfs.get(i, 0), m.citations)
                     m.citations = max(m.citations - m.self_citations, 0)
         save(ru_ids, docs, metrics)
 
@@ -236,7 +251,7 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
     try:
         await asyncio.gather(*(fetch(q, ids) for q, ids in by_query.items()))
         with session_factory() as s:
-            recompute(s, run_id)
+            recompute(s, run_id, fetched_units)
             run = s.get(Run, run_id)
             _write_notes(s, run, fetcher.data_source)
             run.status = "done"

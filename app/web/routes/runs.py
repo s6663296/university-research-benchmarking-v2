@@ -15,6 +15,7 @@ from app.db.models import Anomaly, Run, RunUnit, Unit
 from app.db.settings_store import get_setting, set_setting
 from app.elsevier import affiliation
 from app.elsevier.client import ElsevierError, make_client
+from app.elsevier.selfcite import get_strategy, usable_strategy_id
 from app.funding.service import count_text, funding_notes, funding_table, money, run_colleges
 from app.mapping.parser import is_ncu
 from app.mapping.service import latest_version, units_of
@@ -162,8 +163,9 @@ async def _launch(request: Request, session: Session, cfg: RunConfig):
     if not settings.elsevier_api_key:
         return _form_page(request, session, cfg, "尚未設定 API Key，請到「設定」頁填寫", 400)
     client = make_client(settings, session)
-    try:
-        status = await client.check_connection()
+    strategy = get_strategy(usable_strategy_id(get_setting(session, "self_citation_strategy")))
+    try:   # 選了 Citation Overview 時，先確認至少一組 Key 開通，不要分析到一半才失敗
+        status = await client.check_connection(citation_overview=strategy.citation_overview)
         if status.ok:   # 校名互相包含的學校（台大與台科大）要先有 Scopus 機構代碼；已有的不重查
             unresolved = await affiliation.resolve(session, client, schools_needing_af_id(session))
     except ElsevierError as e:
@@ -183,14 +185,23 @@ async def _launch(request: Request, session: Session, cfg: RunConfig):
     return RedirectResponse("/", status_code=303)
 
 
-def refetch_state(request: Request, session: Session, run_id: int, unit_id: int) -> str | None:
-    """「重新抓取」按鈕的狀態：queued／active（背景處理中）、done／failed（這一批已處理），None 表示可以按。"""
+def refetch_state(request: Request, session: Session, run_id: int, unit_id: int,
+                  kind: str | None = None) -> str | None:
+    """「重新抓取」按鈕的狀態：queued／active（背景處理中）、done／failed（這一批已處理），None 表示可以按。
+
+    kind：待確認頁的按鈕帶著問題類型，抓完後改說 unchanged（同一問題還在）或 resolved（問題消失）。"""
     refetch = request.app.state.run_manager.refetching(run_id)
     state = refetch.state(unit_id) if refetch is not None else None
     if state != "finished":
         return state
     ru = session.scalars(select(RunUnit).where(RunUnit.run_id == run_id, RunUnit.unit_id == unit_id)).first()
-    return "failed" if ru is not None and ru.status == "failed" else "done"
+    if ru is not None and ru.status == "failed":
+        return "failed"
+    if kind is None:
+        return "done"
+    still = session.scalars(select(Anomaly.id).where(Anomaly.run_id == run_id, Anomaly.unit_id == unit_id,
+                                                     Anomaly.kind == kind, Anomaly.status != "confirmed")).first()
+    return "unchanged" if still is not None else "resolved"
 
 
 def progress_context(request: Request, session: Session, run: Run) -> dict:
@@ -208,7 +219,7 @@ def progress_context(request: Request, session: Session, run: Run) -> dict:
     return dict(run=run, rows=rows, done=done, total=len(rows), run_status=RUN_STATUS.get(run.status, run.status),
                 polling=polling, refetching=refetching, unfinished=unfinished, busy=False,
                 show_progress=polling or run.status != "done" or unfinished > 0,
-                refetch_state=lambda unit_id: refetch_state(request, session, run.id, unit_id))
+                refetch_state=lambda unit_id, kind=None: refetch_state(request, session, run.id, unit_id, kind))
 
 
 def get_run(session: Session, run_id: int) -> Run:
@@ -402,26 +413,28 @@ async def resume(request: Request, run_id: int, home: bool = False, session: Ses
 
 
 def _refetch_button(request: Request, session: Session, run_id: int, unit_id: int, busy: bool = False,
-                    watch: str | None = None):
-    return render(request, "_refetch_button.html", run_id=run_id, unit_id=unit_id, new_watch=watch,
-                  state="busy" if busy else refetch_state(request, session, run_id, unit_id))
+                    watch: str | None = None, kind: str | None = None):
+    return render(request, "_refetch_button.html", run_id=run_id, unit_id=unit_id, new_watch=watch, kind=kind,
+                  state="busy" if busy else refetch_state(request, session, run_id, unit_id, kind))
 
 
 @router.post("/runs/{run_id}/units/{unit_id}/refetch")
-async def refetch(request: Request, run_id: int, unit_id: int, session: Session = Depends(get_session)):
+async def refetch(request: Request, run_id: int, unit_id: int, kind: str | None = None,
+                  session: Session = Depends(get_session)):
     """在背景重新抓取，按鈕原地換成進度；同一分析可以連續按多個，依序處理。"""
     get_run(session, run_id)
     started = request.app.state.run_manager.refetch_unit(run_id, unit_id)
     if request.headers.get("HX-Request"):
         return _refetch_button(request, session, run_id, unit_id, busy=not started,
-                               watch=watch_url(request, session, run_id))
+                               watch=watch_url(request, session, run_id), kind=kind)
     return RedirectResponse(f"/runs/{run_id}" + ("" if started else "?busy=1"), status_code=303)
 
 
 @router.get("/runs/{run_id}/units/{unit_id}/refetch")
-def refetch_status(request: Request, run_id: int, unit_id: int, session: Session = Depends(get_session)):
+def refetch_status(request: Request, run_id: int, unit_id: int, kind: str | None = None,
+                   session: Session = Depends(get_session)):
     get_run(session, run_id)
-    return _refetch_button(request, session, run_id, unit_id)
+    return _refetch_button(request, session, run_id, unit_id, kind=kind)
 
 
 PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"

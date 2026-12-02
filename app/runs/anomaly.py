@@ -14,6 +14,25 @@ KIND_LABELS = {
     "fetch_failed": "抓取失敗",
     "scival_missing": "SciVal 缺少部分論文",
 }
+# 重新抓取後同一個問題還在：附在說明後面，之後重算也保留，匯出的報表一併帶到
+UNCHANGED_AFTER_REFETCH = {
+    "scival_missing": "重新抓取後結果相同：Scopus 新收錄的論文要等 SciVal 每週更新後才有指標",
+}
+UNCHANGED_DEFAULT = "重新抓取後結果相同"
+MISSING_IDS_SHOWN = 5
+
+
+def unchanged_note(kind: str) -> str:
+    return UNCHANGED_AFTER_REFETCH.get(kind, UNCHANGED_DEFAULT)
+
+
+def mark_unchanged(found: list[Anomaly], before: dict[tuple[int | None, str], str], refetched) -> None:
+    """before：重算前待確認的 (單位, 類型) → 說明。重新抓取過的單位仍有同類問題，或先前已加註的，附上註記。"""
+    for a in found:
+        old = before.get((a.unit_id, a.kind))
+        note = "；" + unchanged_note(a.kind)
+        if old is not None and (a.unit_id in refetched or old.endswith(note)):
+            a.detail += note
 
 
 def _previous_count(session: Session, run: Run, unit: Unit) -> tuple[int, int] | None:
@@ -27,10 +46,10 @@ def _previous_count(session: Session, run: Run, unit: Unit) -> tuple[int, int] |
     return (row.run_id, row.eid_count) if row and row.eid_count is not None else None
 
 
-def _missing_in_scival(session: Session, run_id: int, unit_id: int) -> int:
-    texts = session.scalars(select(RunPublication.metrics_json).where(
+def _missing_in_scival(session: Session, run_id: int, unit_id: int) -> list[str]:
+    rows = session.execute(select(RunPublication.scopus_id, RunPublication.metrics_json).where(
         RunPublication.run_id == run_id, RunPublication.unit_id == unit_id)).all()
-    return sum(1 for t in texts if t and not json.loads(t).get("in_scival", True))
+    return sorted(sid for sid, t in rows if t and not json.loads(t).get("in_scival", True))
 
 
 def detect(session: Session, run_id: int, threshold: float) -> list[Anomaly]:
@@ -52,8 +71,9 @@ def detect(session: Session, run_id: int, threshold: float) -> list[Anomaly]:
                 if prev and prev[1] > 0 and abs(ru.eid_count - prev[1]) / prev[1] > threshold:
                     add(ru, "count_change", f"上一版（分析 #{prev[0]}）{prev[1]} 篇，本次 {ru.eid_count} 篇")
                 missing = _missing_in_scival(session, run_id, ru.unit_id)
-                if missing:
-                    add(ru, "scival_missing", f"Scopus {ru.eid_count} 篇中有 {missing} 篇 SciVal 沒有回傳指標")
+                if missing:   # 列出 Scopus ID，方便到 Scopus 核對
+                    ids = "、".join(missing[:MISSING_IDS_SHOWN]) + (" 等" if len(missing) > MISSING_IDS_SHOWN else "")
+                    add(ru, "scival_missing", f"Scopus {ru.eid_count} 篇中有 {len(missing)} 篇 SciVal 沒有回傳指標（{ids}）")
         if not ru.teacher_count:
             add(ru, "missing_teacher", "缺教師數，師均顯示待確認；可到「教師數」頁修改後重新建立分析")
     return found

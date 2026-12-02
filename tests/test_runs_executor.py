@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -301,3 +302,98 @@ async def test_old_results_recomputed_once_when_flagged(session, session_factory
     session.expire_all()
     assert result(session, run.id, "中央", "資訊管理學系", "benchmark", "total").value == Decimal("0.83")
     assert get_setting(session, "recompute_results") is False
+
+
+async def test_citation_overview_strategy_subtracts_self_citations(session, session_factory, respx_mock):
+    from tests.elsevier_fixtures import ids67
+
+    set_setting(session, "self_citation_strategy", "scopus_co_exclude_self")
+    run = make_run(session)
+    fake = FakeElsevier(co_self=dict.fromkeys(ids67()[0:20], 2))
+    fake.install(respx_mock)
+    await execute_run(run.id, session_factory, fake_client())
+    session.expire_all()
+    assert session.get(Run, run.id).status == "done"
+    pubs = [json.loads(p.metrics_json) for p in session.scalars(select(RunPublication).where(
+        RunPublication.run_id == run.id, RunPublication.unit_id == unit_of(session, "中央", "資訊管理學系").id))]
+    selfs = [p["self_citations"] for p in pubs if p.get("self_citations")]
+    assert 2 in selfs and set(selfs) <= {1, 2}   # 只被引用 1 次的論文最多扣 1 次
+    assert fake.abstract_calls == []
+    co = [c.request.url.params for c in respx_mock.calls if "/abstract/citations" in str(c.request.url)]
+    assert co and all(p["date"] == f"2021-{date.today().year}" for p in co)
+    notes = json.loads(session.get(Run, run.id).notes_json)
+    assert "Citation Overview" in notes["source"] and "Abstract Retrieval" not in notes["source"]
+    assert notes["self_citation"].startswith("排除自我引用：Scopus Citation Overview")
+
+
+async def test_citation_overview_denied_fails_unit_with_selfcite_prefix(session, session_factory, respx_mock):
+    from app.runs.executor import SELFCITE_ERROR
+
+    set_setting(session, "self_citation_strategy", "scopus_co_exclude_self")
+    run = make_run(session)
+    FakeElsevier(co_status=403).install(respx_mock)
+    await execute_run(run.id, session_factory, fake_client())
+    session.expire_all()
+    ru = run_unit(session, run.id, "中央", "資訊管理學系")
+    assert ru.status == "failed" and ru.error.startswith(SELFCITE_ERROR) and "Citation Overview" in ru.error
+
+
+async def test_citation_overview_self_citations_capped_at_scival_citations(session, session_factory, respx_mock):
+    from tests.elsevier_fixtures import ids67
+
+    set_setting(session, "self_citation_strategy", "scopus_co_exclude_self")
+    run = make_run(session)
+    FakeElsevier(co_self=dict.fromkeys(ids67()[0:20], 100)).install(respx_mock)   # 排除後 0 次，比 SciVal 多
+    await execute_run(run.id, session_factory, fake_client())
+    session.expire_all()
+    pubs = [json.loads(p.metrics_json) for p in session.scalars(select(RunPublication).where(
+        RunPublication.run_id == run.id, RunPublication.unit_id == unit_of(session, "中央", "資訊管理學系").id))]
+    capped = [p for p in pubs if p.get("self_citations")]
+    assert capped and all(p["citations"] == 0 and p["self_citations"] < 100 for p in capped)
+
+
+def _scival_drops(respx_mock, drop):
+    """SciVal 不回傳 drop 裡的論文（模擬 Scopus 新收錄、SciVal 尚未更新）。"""
+    from functools import partial
+
+    from tests.elsevier_fixtures import SCIVAL_URL, scival_handler
+    respx_mock.get(url__regex=SCIVAL_URL).mock(side_effect=partial(scival_handler, drop=drop))
+
+
+async def test_scival_missing_lists_ids_and_marks_unchanged_refetch(session, session_factory, respx_mock):
+    from app.runs.anomaly import UNCHANGED_AFTER_REFETCH
+    from tests.elsevier_fixtures import ids67
+
+    missing = ids67()[0]   # 中央資管的第一篇
+    FakeElsevier().install(respx_mock)
+    _scival_drops(respx_mock, {missing})   # 同樣的網址後加的取代先加的
+    run = make_run(session)
+    await execute_run(run.id, session_factory, fake_client())
+    [a] = anomalies(session, run.id, "scival_missing")
+    assert a.detail == f"Scopus 20 篇中有 1 篇 SciVal 沒有回傳指標（{missing}）"
+
+    recompute(session, run.id)   # 沒有重新抓取：不加註
+    session.expire_all()
+    assert anomalies(session, run.id, "scival_missing")[0].detail == a.detail
+
+    ncu = run_unit(session, run.id, "中央", "資訊管理學系")
+    await execute_run(run.id, session_factory, fake_client(), unit_ids={ncu.unit_id}, use_cache=False)
+    session.expire_all()
+    marked = f"{a.detail}；{UNCHANGED_AFTER_REFETCH['scival_missing']}"
+    assert anomalies(session, run.id, "scival_missing")[0].detail == marked
+
+    recompute(session, run.id)   # 之後重算也保留註記
+    session.expire_all()
+    assert anomalies(session, run.id, "scival_missing")[0].detail == marked
+
+
+async def test_scival_missing_ids_truncated(session, session_factory, respx_mock):
+    from tests.elsevier_fixtures import ids67
+
+    drop = ids67()[:7]
+    FakeElsevier().install(respx_mock)
+    _scival_drops(respx_mock, set(drop))   # 同樣的網址後加的取代先加的
+    run = make_run(session)
+    await execute_run(run.id, session_factory, fake_client())
+    [a] = anomalies(session, run.id, "scival_missing")
+    assert a.detail == f"Scopus 20 篇中有 7 篇 SciVal 沒有回傳指標（{'、'.join(sorted(drop)[:5])} 等）"

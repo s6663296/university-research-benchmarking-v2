@@ -10,6 +10,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "elsevier"
 SCOPUS_URL = r".*/content/search/scopus.*"
 SCIVAL_URL = r".*/analytics/scival/publication/metrics.*"
 ABSTRACT_URL = r".*/content/abstract/scopus_id/.*"
+CITATION_OVERVIEW_URL = r".*/content/abstract/citations.*"
 
 
 @cache
