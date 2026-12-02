@@ -130,7 +130,7 @@ def _frame(title: str, body: list[str], foot: str = "") -> Markup:
         f'<rect width="{W}" height="{HEAD_H}" fill="url(#head)"/>',
         _text(40, HEAD_H / 2 + size * 0.36, title, size, BROWN, bold=True),
         f'<path d="M{W - 170},0 H{W} V34 H{W - 158} Z" fill="#c55a11"/>',
-        _text(W - 82, 24, "AI 圖表分析", 17, "#ffffff", "middle", True),
+        _text(W - 82, 24, "論文成果分析", 17, "#ffffff", "middle", True),
         *body,
         _text(30, FOOT_Y, note, fit(note, W - 60, 13, 9), GRAY),
         "</svg>",
