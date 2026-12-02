@@ -198,7 +198,8 @@ async def test_waits_for_reset_only_when_every_key_is_exhausted(respx_mock, monk
 
     monkeypatch.setattr("app.elsevier.client.asyncio.sleep", sleep)
     respx_mock.get(url__regex=SCOPUS).mock(side_effect=[exhausted(), exhausted(), httpx.Response(200, json={"ok": 1})])
-    c = make(["key1", "key2"])
+    # 不限速：否則假的 sleep 不會讓時間前進，續查時限速器的毫秒級間隔也會記成一次等待（快的機器上必失敗）
+    c = ElsevierClient(["key1", "key2"], backoff_base=0, rate_per_sec=0)
     c.wait_for_quota_reset = True
     assert await c.get_json(SCOPUS_PATH, {}, use_cache=False) == {"ok": 1}
     assert len(waits) == 1 and waits[0] > 6 * 86400

@@ -64,23 +64,30 @@ def clear_all_data(engine: Engine) -> None:
         conn.exec_driver_sql("VACUUM")  # 釋放磁碟空間
 
 
-def purge_expired_cache(engine: Engine, cache_days: int) -> int:
+def purge_expired_cache(engine: Engine, cache_days: int, *, compact: bool = False) -> int:
     """刪除超過有效天數、不會再被讀到的 API 快取（永久快取除外），回傳刪除的筆數。啟動時呼叫。
 
     有效與否和 ApiCache.get_many_dated 同一個標準：取得日在最近 cache_days 天內。
-    刪掉後可用空間超過檔案一半時 VACUUM 縮小檔案（全校分析一天可留下數百 MB）。
+    之後交給 compact_if_sparse 縮小檔案（全校分析一天可留下數百 MB）；compact：不論可用空間多少都 VACUUM。
     """
     expired_before = datetime.combine(date.today() - timedelta(days=cache_days - 1), time.min)
     with engine.begin() as conn:
         deleted = conn.execute(delete(ApiCache).where(ApiCache.endpoint.not_in(PERMANENT_ENDPOINTS),
                                                       ApiCache.fetched_at < expired_before)).rowcount
-    if deleted:
-        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-            pages = conn.exec_driver_sql("PRAGMA page_count").scalar()
-            if conn.exec_driver_sql("PRAGMA freelist_count").scalar() * 2 > pages:
-                conn.exec_driver_sql("VACUUM")
-                conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")  # VACUUM 整份寫進 WAL，寫回後清空
+    compact_if_sparse(engine, force=compact)
     return deleted
+
+
+def compact_if_sparse(engine: Engine, *, force: bool = False) -> bool:
+    """空頁超過檔案一半（或 force）時 VACUUM 縮小檔案，回傳是否執行。啟動時呼叫，平常只讀兩個 PRAGMA。
+    force：migration 清掉資料後（compact_db 標記，例如 0018）。那種情況多半是許多半空的頁，空頁數看不出來。"""
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        pages = conn.exec_driver_sql("PRAGMA page_count").scalar()
+        if not force and conn.exec_driver_sql("PRAGMA freelist_count").scalar() * 2 <= pages:
+            return False
+        conn.exec_driver_sql("VACUUM")
+        conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")  # VACUUM 整份寫進 WAL，寫回後清空
+    return True
 
 
 def refs_cache_stats(session: Session) -> tuple[int, int]:

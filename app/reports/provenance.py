@@ -142,7 +142,6 @@ _PAPER_CACHE_LOCK = threading.Lock()
 
 def _paper(scopus_id: str, eid: str, text: str | None) -> Paper:
     d = pub_fields(text)
-    # 不含 raw：說明與明細用不到，留著會讓快取占很多記憶體
     metrics = PubMetrics(scopus_id, **{f: d.get(f) for f in PUB_FIELDS},
                          fwci=None if d.get("fwci") is None else Decimal(d["fwci"]))
     return Paper(scopus_id, eid, bool(d.get("in_scival")), metrics)

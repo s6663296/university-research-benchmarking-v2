@@ -35,24 +35,17 @@ PUB_FIELDS = ("year", "q1", "top1", "top10", "intl_collab", "citations", "self_c
 
 def pub_to_json(m: PubMetrics, in_scival: bool) -> str:
     data = {f: getattr(m, f) for f in PUB_FIELDS}
-    data.update(fwci=None if m.fwci is None else str(m.fwci), in_scival=in_scival, raw=m.raw)
+    data.update(fwci=None if m.fwci is None else str(m.fwci), in_scival=in_scival)
     return json.dumps(data, ensure_ascii=False)
 
 
-_RAW_KEY = ', "raw": '
-
-
 def pub_fields(text: str | None) -> dict:
-    """逐篇 JSON 中 raw 以外的欄位。pub_to_json 寫入的 raw 固定在最後、前面都是數字或布林，
-    切掉再解析：raw 是數 KB 的 SciVal 原始回應，占整段解析時間九成以上，計算與說明都用不到。"""
-    if not text:
-        return {}
-    i = text.find(_RAW_KEY)
-    return json.loads(text[:i] + "}" if i >= 0 else text)
+    """逐篇 JSON 的欄位。舊版另存的 SciVal 原始回應（raw）已由 migration 0018 移除；
+    數字有疑問時看 SciVal 快取或重新抓取。"""
+    return json.loads(text) if text else {}
 
 
 def pub_metrics(scopus_id: str, text: str | None) -> PubMetrics:
-    """不含 raw 的 PubMetrics。"""
     d = pub_fields(text)
     return PubMetrics(scopus_id, **{f: d.get(f) for f in PUB_FIELDS},
                       fwci=None if d.get("fwci") is None else Decimal(d["fwci"]))

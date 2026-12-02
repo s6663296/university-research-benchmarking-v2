@@ -1,7 +1,7 @@
 """SciVal Publication Metrics：逐篇取得報告需要的指標（設計 §6 步驟 4）。"""
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 
 from app.elsevier.cache import cache_key
@@ -23,7 +23,6 @@ class PubMetrics:
     intl_collab: bool | None = None
     citations: int | None = None
     self_citations: int | None = None   # 已從 citations 扣除的自我引用；策略不排除時為 None
-    raw: dict = field(default_factory=dict)
 
 
 def scival_year_ranges(year_from: int, year_to: int, current_year: int) -> tuple[str, str]:
@@ -73,7 +72,6 @@ def parse_result(result: dict) -> PubMetrics:
         fwci=Decimal(str(fwci_values[0])) if fwci_values else None,
         intl_collab=_has(metrics.get("Collaboration"), "collabType", "International collaboration"),
         citations=citation_count(result) if "CitationCount" in metrics else None,
-        raw=result,
     )
 
 

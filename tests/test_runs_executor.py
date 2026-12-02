@@ -41,6 +41,16 @@ def anomalies(session, run_id, kind=None):
     return session.scalars(q).all()
 
 
+async def test_stored_publications_omit_scival_raw_response(session, session_factory, respx_mock):
+    """逐篇只存計算用的欄位，不存 SciVal 原始回應（每篇數 KB、沒有地方讀）。"""
+    run = make_run(session)
+    FakeElsevier().install(respx_mock)
+    await execute_run(run.id, session_factory, fake_client())
+    stored = [json.loads(t) for t in session.scalars(
+        select(RunPublication.metrics_json).where(RunPublication.run_id == run.id))]
+    assert stored and all("raw" not in d and "fwci" in d and "in_scival" in d for d in stored)
+
+
 async def test_full_run_writes_results(session, session_factory, respx_mock):
     run = make_run(session)
     FakeElsevier().install(respx_mock)
