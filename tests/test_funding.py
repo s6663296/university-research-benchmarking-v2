@@ -98,6 +98,16 @@ async def test_pptx_has_funding_section_and_renumbers(session, done_run, tmp_pat
     assert p.slides[4].shapes.title.text == "2021-2025 論文發表篇數師均"
 
 
+async def test_pptx_multi_year_funding_header_keeps_font_large(session, done_run, tmp_path):
+    """多年度時表頭加上「(年平均)」：要獨立成一行，不然件數欄放不下，整張表會掉到最小字級。"""
+    for year in (113, 114):
+        import_funding(session, f"{year}.xlsx", build_funding([(year, "國科會計畫", "管理學院", "資訊管理學系", 12345678)]))
+    p = Presentation(build_dept_report(session, done_run.id, "資訊管理學系", tmp_path / "r.pptx"))
+    table = next(s.table for s in p.slides[2].shapes if s.has_table)
+    assert table.cell(0, 1).text == "國科會\n件數\n(年平均)"
+    assert table.cell(1, 2).text_frame.paragraphs[0].runs[0].font.size.pt >= 16
+
+
 async def test_pptx_without_funding_is_unchanged(session, done_run, tmp_path):
     p = Presentation(build_dept_report(session, done_run.id, "資訊管理學系", tmp_path / "r.pptx"))
     assert "I. 管理學院各系所論文指標於對標學校排名" in _texts(p.slides[1])
