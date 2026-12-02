@@ -174,6 +174,7 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
                 scopus_done.add(ru.id)
         strategy = get_strategy(run.self_citation_strategy)
         period_from = run.period_from
+        created_at = run.created_at
         _, cite_range = scival_year_ranges(run.period_from, run.period_to, run.created_at.year)
         # 一次只處理幾個單位：全校分析時不會所有單位同時湧入，進度也會逐一完成而不是全部卡在半途。
         # 負載平衡時請求會分散到各組 Key 並行送出，同時處理的單位數也跟著乘上 Key 的組數
@@ -182,6 +183,9 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
         s.commit()
     if use_cache is None:
         use_cache = only_unfinished or not cfg.force_refresh
+        if only_unfinished and cfg.force_refresh and client.cache is not None:
+            # 不使用快取：接續只沿用這次分析暫停前抓到的，之前其他分析留下的照樣重抓
+            client.cache.since = created_at
     # 被引數要含今年以後的引用，用 cite_range；其他指標在兩種 yearRange 下逐篇結果相同（實測 100 篇），
     # 所以整批改用 cite_range，被引數與其他指標同一次請求。SciVal 逐篇指標忽略 includeSelfCitations，
     # 一律取含自我引用的數字，需要排除時再減去組內互引

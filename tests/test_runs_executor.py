@@ -1,15 +1,21 @@
 import json
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
 
 from app.db.models import Anomaly, Result, Run, RunPublication, RunUnit, Unit
+from app.elsevier.cache import ApiCache
+from app.elsevier.client import ElsevierClient
 from app.runs.anomaly import resolve_anomaly
 from app.db.settings_store import get_setting, set_setting
 from app.runs.executor import execute_run, recompute, recompute_flagged
 from app.runs.manager import mark_interrupted
 from tests.run_helpers import PAPERS, FakeElsevier, fake_client, make_run
+
+
+def cached_client(session_factory) -> ElsevierClient:
+    return ElsevierClient("k", backoff_base=0, rate_per_sec=1000, max_retries=0, cache=ApiCache(session_factory))
 
 
 def unit_of(session, school, dept):
@@ -159,6 +165,47 @@ async def test_resume_keeps_scopus_progress(session, session_factory, respx_mock
     assert seen == [("scival", 20)]
     session.expire_all()
     assert session.get(RunUnit, ntu.id).status == "done"
+
+
+async def _resume_with_cache(session, session_factory, respx_mock, *, cached_before_run: bool, **cfg):
+    """先完整跑一次把回應存進快取，再把台大資管退回 pending 接續，回傳接續時送出的請求。
+    cached_before_run：把分析建立時間移到快取之後，模擬快取是之前其他分析留下的。"""
+    fake = FakeElsevier()
+    fake.install(respx_mock)
+    run = make_run(session, **cfg)
+    await execute_run(run.id, session_factory, cached_client(session_factory))
+    if cached_before_run:
+        run.created_at = datetime.now() + timedelta(seconds=1)
+    ntu = run_unit(session, run.id, "台大", "資訊管理學系")
+    ntu.status = "pending"
+    run.status = "interrupted"
+    session.commit()
+    fake.scopus_calls.clear()
+    before = len(respx_mock.calls)
+    await execute_run(run.id, session_factory, cached_client(session_factory), only_unfinished=True)
+    session.expire_all()
+    assert session.get(Run, run.id).status == "done"
+    scival = [c for c in respx_mock.calls[before:] if "/scival/" in str(c.request.url)]
+    return [q for q in fake.scopus_calls if "REF(" not in q], scival
+
+
+async def test_resume_without_cache_refetches_data_cached_before_run(session, session_factory, respx_mock):
+    """勾了「不使用快取」：接續時不沿用之前其他分析留下的快取，否則一按繼續就直接讀快取做完。"""
+    scopus, scival = await _resume_with_cache(session, session_factory, respx_mock, cached_before_run=True)
+    assert len(scopus) == 1 and "National Taiwan" in scopus[0]
+    assert scival
+
+
+async def test_resume_without_cache_reuses_data_fetched_by_this_run(session, session_factory, respx_mock):
+    """暫停前這次分析自己抓到的資料，接續時照常沿用，不重花額度。"""
+    scopus, scival = await _resume_with_cache(session, session_factory, respx_mock, cached_before_run=False)
+    assert scopus == [] and scival == []
+
+
+async def test_resume_with_cache_reuses_older_cache(session, session_factory, respx_mock):
+    scopus, scival = await _resume_with_cache(session, session_factory, respx_mock, cached_before_run=True,
+                                              force_refresh=False)
+    assert scopus == [] and scival == []
 
 
 async def test_refetch_unit_recomputes(session, session_factory, respx_mock):

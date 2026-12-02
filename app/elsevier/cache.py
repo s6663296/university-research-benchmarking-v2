@@ -19,6 +19,7 @@ class ApiCache:
     def __init__(self, session_factory: sessionmaker[Session], cache_days: int = 1):
         self.session_factory = session_factory
         self.cache_days = cache_days
+        self.since: datetime | None = None   # 設定時只讀這個時間之後取得的
 
     def get(self, key: str) -> dict | None:
         return self.get_many([key]).get(key)
@@ -34,7 +35,8 @@ class ApiCache:
             for i in range(0, len(keys), 500):  # SQLite 的 IN 參數有上限
                 rows = s.scalars(select(ApiCacheRow).where(ApiCacheRow.key.in_(keys[i:i + 500])))
                 out.update((r.key, (r.fetched_at, json.loads(r.response_json))) for r in rows
-                           if r.fetched_at.date() > oldest_valid)
+                           if r.fetched_at.date() > oldest_valid
+                           and (self.since is None or r.fetched_at >= self.since))
         return out
 
     def put(self, key: str, endpoint: str, data: dict) -> None:
