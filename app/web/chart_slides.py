@@ -165,11 +165,13 @@ def _fit_notes(width: float, notes: list[str], max_h: float, size: float = 18, m
 
 
 def _callout(x: float, bottom: float, width: float, texts: list[str], size: float = 20) -> tuple[list[str], float]:
-    """紅框重點（過往簡報的紅圈）：圓角紅框，框內紅色粗體字；回傳 (SVG 片段, 框的上緣)。"""
+    """紅框重點（過往簡報的紅圈）：淺紅底加左側紅色色條，框內靠左紅色粗體字；回傳 (SVG 片段, 框的上緣)。"""
     texts = [t for t in texts if t]
     if not texts:
         return [], bottom
-    inner = width - 64
+    strip, pad = 6, 18
+    left = x + 3 + strip + pad   # 文字起點：色條右邊再留白
+    inner = width - 6 - strip - pad * 2
     while True:
         lines = [ln for t in texts for ln in wrap([(plain(t), True)], inner, size)]
         if len(lines) <= 4 or size <= 14:
@@ -179,10 +181,11 @@ def _callout(x: float, bottom: float, width: float, texts: list[str], size: floa
     height = len(lines) * line_h + 30
     top = bottom - height
     parts = [f'<rect x="{x + 3:.1f}" y="{top:.1f}" width="{width - 6:.1f}" height="{height:.1f}" '
-             f'rx="{min(height / 2, 44):.1f}" fill="#fff5f5" stroke="{RED}" stroke-width="5"/>']
+             f'rx="6" fill="#fdf2f2"/>',
+             f'<rect x="{x + 3:.1f}" y="{top:.1f}" width="{strip}" height="{height:.1f}" rx="3" fill="{RED}"/>']
     y = top + 15 + size
     for line in lines:
-        parts.append(_text(x + width / 2, y - size * 0.12, "".join(t for t, _ in line), size, RED, "middle", True))
+        parts.append(_text(left, y - size * 0.12, "".join(t for t, _ in line), size, RED, "start", True))
         y += line_h
     return parts, top
 

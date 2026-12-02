@@ -130,6 +130,9 @@ async def test_slides_pair_indicators_and_show_notes(session, done_run):
     assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"') and f'viewBox="0 0 {W} 720"' in svg
     assert "圖表說明" in svg and "total紅框重點" in svg and "fill=\"#e00000\"" in svg   # **重點** 標紅
     assert "※本頁由 AI 依系統數據統整" in svg and pages[0].filename.endswith(".png")
+    # 重點框：淺紅底＋左側色條、文字靠左，不再是粗紅框
+    assert 'fill="#fdf2f2"' in svg and 'stroke-width="5"' not in svg
+    assert 'text-anchor="middle" font-weight' not in svg.split("total紅框重點")[0][-200:]
 
 
 def test_wrap_keeps_lines_within_width_and_numbers_whole():
