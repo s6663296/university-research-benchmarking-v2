@@ -39,18 +39,29 @@ def pub_to_json(m: PubMetrics, in_scival: bool) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
-def pub_from_json(scopus_id: str, text: str | None) -> PubMetrics:
+_RAW_KEY = ', "raw": '
+
+
+def pub_fields(text: str | None) -> dict:
+    """逐篇 JSON 中 raw 以外的欄位。pub_to_json 寫入的 raw 固定在最後、前面都是數字或布林，
+    切掉再解析：raw 是數 KB 的 SciVal 原始回應，占整段解析時間九成以上，計算與說明都用不到。"""
     if not text:
-        return PubMetrics(scopus_id)
-    d = json.loads(text)
+        return {}
+    i = text.find(_RAW_KEY)
+    return json.loads(text[:i] + "}" if i >= 0 else text)
+
+
+def pub_metrics(scopus_id: str, text: str | None) -> PubMetrics:
+    """不含 raw 的 PubMetrics。"""
+    d = pub_fields(text)
     return PubMetrics(scopus_id, **{f: d.get(f) for f in PUB_FIELDS},
-                      fwci=None if d.get("fwci") is None else Decimal(d["fwci"]), raw=d.get("raw") or {})
+                      fwci=None if d.get("fwci") is None else Decimal(d["fwci"]))
 
 
 def unit_pubs(session: Session, run_id: int, unit_id: int) -> list[PubMetrics]:
     rows = session.execute(select(RunPublication.scopus_id, RunPublication.metrics_json).where(
         RunPublication.run_id == run_id, RunPublication.unit_id == unit_id).order_by(RunPublication.id)).all()
-    return [pub_from_json(r.scopus_id, r.metrics_json) for r in rows]
+    return [pub_metrics(r.scopus_id, r.metrics_json) for r in rows]
 
 
 def recompute(session: Session, run_id: int, refetched: frozenset[int] | set[int] = frozenset()) -> None:
@@ -119,6 +130,20 @@ def _write_notes(session: Session, run: Run, data_source: dict) -> None:
     run.notes_json = json.dumps(notes, ensure_ascii=False)
 
 
+async def _to_thread_uninterrupted(func) -> None:
+    """在背景執行緒執行，取消（暫停、停止）時等它做完才生效。
+
+    重算原本在事件迴圈上同步執行，暫停只會發生在它之前或之後；這裡維持同樣的行為，
+    否則暫停把狀態改成已中斷後，背景的重算又會把它改回已完成。
+    """
+    job = asyncio.ensure_future(asyncio.to_thread(func))
+    try:
+        await asyncio.shield(job)
+    except asyncio.CancelledError:
+        await job
+        raise
+
+
 async def execute_run(run_id: int, session_factory: sessionmaker[Session], client: ElsevierClient, *,
                       only_unfinished: bool = False, unit_ids: set[int] | None = None,
                       use_cache: bool | None = None, live: dict[int, InSetSelfCitations] | None = None) -> None:
@@ -149,6 +174,7 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
                 scopus_done.add(ru.id)
         strategy = get_strategy(run.self_citation_strategy)
         period_from = run.period_from
+        created_at = run.created_at
         _, cite_range = scival_year_ranges(run.period_from, run.period_to, run.created_at.year)
         # 一次只處理幾個單位：全校分析時不會所有單位同時湧入，進度也會逐一完成而不是全部卡在半途。
         # 負載平衡時請求會分散到各組 Key 並行送出，同時處理的單位數也跟著乘上 Key 的組數
@@ -157,6 +183,9 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
         s.commit()
     if use_cache is None:
         use_cache = only_unfinished or not cfg.force_refresh
+        if only_unfinished and cfg.force_refresh and client.cache is not None:
+            # 不使用快取：接續只沿用這次分析暫停前抓到的，之前其他分析留下的照樣重抓
+            client.cache.since = created_at
     # 被引數要含今年以後的引用，用 cite_range；其他指標在兩種 yearRange 下逐篇結果相同（實測 100 篇），
     # 所以整批改用 cite_range，被引數與其他指標同一次請求。SciVal 逐篇指標忽略 includeSelfCitations，
     # 一律取含自我引用的數字，需要排除時再減去組內互引
@@ -248,14 +277,17 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
             save_usage(s)
             s.commit()
 
-    try:
-        await asyncio.gather(*(fetch(q, ids) for q, ids in by_query.items()))
+    def finish() -> None:
         with session_factory() as s:
             recompute(s, run_id, fetched_units)
             run = s.get(Run, run_id)
             _write_notes(s, run, fetcher.data_source)
             run.status = "done"
             s.commit()
+
+    try:
+        await asyncio.gather(*(fetch(q, ids) for q, ids in by_query.items()))
+        await _to_thread_uninterrupted(finish)   # 全校分析重算要好幾秒，不能卡住網頁
     except Exception as e:  # 未預期的錯誤：整個分析標為失敗，保留已抓到的資料
         with session_factory() as s:
             run = s.get(Run, run_id)

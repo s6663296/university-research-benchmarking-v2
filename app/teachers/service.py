@@ -1,5 +1,6 @@
 """教師數：對應教育部單位、人工修改、取得某單位某學年度的人數（設計 §5.5）。"""
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -176,28 +177,40 @@ def add_override(session: Session, school: str, dept_zh: str, academic_year: int
     session.commit()
 
 
-def latest_override(session: Session, school: str, dept_zh: str, academic_year: int) -> TeacherOverride | None:
-    return session.scalars(select(TeacherOverride).where(
-        TeacherOverride.school == school, TeacherOverride.dept_zh == dept_zh,
-        TeacherOverride.academic_year == academic_year).order_by(TeacherOverride.id.desc()).limit(1)).first()
-
-
 def teacher_count(session: Session, teacher_import_id: int, academic_year: int, column: str,
                   school: str, dept_zh: str) -> TeacherCount:
+    return teacher_counts(session, teacher_import_id, academic_year, column, [(school, dept_zh)])[school, dept_zh]
+
+
+def teacher_counts(session: Session, teacher_import_id: int, academic_year: int, column: str,
+                   keys: Iterable[tuple[str, str]]) -> dict[tuple[str, str], TeacherCount]:
+    """多個（學校, 系所中文名稱）的教師數；查詢次數固定，不隨單位數增加（教師數頁面每次載入都算全部單位）。"""
     if column not in TEACHER_COLUMNS:
         raise ValueError(f"未知的教師數欄位：{column}")
-    codes = [link.moe_unit_code for link in _links(session, school, dept_zh)]
-    found = session.scalars(select(TeacherCountRow).where(
-        TeacherCountRow.teacher_import_id == teacher_import_id,
-        TeacherCountRow.academic_year == academic_year,
-        TeacherCountRow.moe_school == moe_school(session, teacher_import_id, school),
-        TeacherCountRow.moe_unit_code.in_(codes))).all() if codes else []
-    rows = [dict(school=r.moe_school, code=r.moe_unit_code, name=r.moe_unit_name, value=getattr(r, column))
-            for r in found]
-    override = latest_override(session, school, dept_zh, academic_year)
-    if override is not None:
-        return TeacherCount(override.count, "manual", override.reason, codes, rows, dict(
-            count=override.count, reason=override.reason, created_at=override.created_at.isoformat(timespec="seconds")))
-    if not rows:
-        return TeacherCount(None, "missing", None, codes)
-    return TeacherCount(sum(r["value"] for r in rows), "moe", None, codes, rows)
+    keys = list(dict.fromkeys(keys))
+    links = _all_links(session)
+    wanted = {c for key in keys for c in links.get(key, ())}
+    by_code: dict[tuple[str, str], list[TeacherCountRow]] = {}
+    for r in session.scalars(select(TeacherCountRow).where(
+            TeacherCountRow.teacher_import_id == teacher_import_id, TeacherCountRow.academic_year == academic_year,
+            TeacherCountRow.moe_unit_code.in_(wanted)).order_by(TeacherCountRow.id)) if wanted else ():
+        by_code.setdefault((r.moe_school, r.moe_unit_code), []).append(r)
+    overrides = {(o.school, o.dept_zh): o for o in session.scalars(select(TeacherOverride).where(
+        TeacherOverride.academic_year == academic_year).order_by(TeacherOverride.id))}  # 同一系所取最後一筆
+    out = {}
+    for school, dept_zh in keys:
+        codes = links.get((school, dept_zh), [])
+        moe = moe_school(session, teacher_import_id, school)
+        found = sorted((r for c in dict.fromkeys(codes) for r in by_code.get((moe, c), ())), key=lambda r: r.id)
+        rows = [dict(school=r.moe_school, code=r.moe_unit_code, name=r.moe_unit_name, value=getattr(r, column))
+                for r in found]
+        override = overrides.get((school, dept_zh))
+        if override is not None:
+            out[school, dept_zh] = TeacherCount(override.count, "manual", override.reason, codes, rows, dict(
+                count=override.count, reason=override.reason,
+                created_at=override.created_at.isoformat(timespec="seconds")))
+        elif not rows:
+            out[school, dept_zh] = TeacherCount(None, "missing", None, codes)
+        else:
+            out[school, dept_zh] = TeacherCount(sum(r["value"] for r in rows), "moe", None, codes, rows)
+    return out

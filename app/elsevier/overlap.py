@@ -10,14 +10,13 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from app.db.models import AFFIL_TEXTS_ENDPOINT
 from app.elsevier.affiliation import name_key
 from app.elsevier.cache import ApiCache
 from app.elsevier.client import ElsevierClient
 from app.elsevier.inset_selfcite import ABSTRACT_PATH, PERMANENT_DAYS, as_list
 from app.elsevier.scopus import NEAR, ScopusDoc, _clean, _dept_terms, _split, search_docs
 from app.textnorm import split_names
-
-AFFIL_TEXTS_ENDPOINT = "/content/abstract/affiliations"   # 快取中只存機構原文，不存整份回應
 
 
 def _words(text: str) -> str:

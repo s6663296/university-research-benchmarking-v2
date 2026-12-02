@@ -35,6 +35,7 @@ class Stage:
     href: str | None = None
     detail: str = ""  # 第二行補充資訊，例如檔名、匯入時間
     progress: tuple[str, ...] = ()  # 列在摘要上方的逐行進度
+    fraction: float | None = None  # 完成比例 0～1，進行中時畫成環形進度條
 
     @property
     def label_parts(self) -> tuple[str, str]:
@@ -100,9 +101,10 @@ def _fetch_stage(run: Run, rus: list[RunUnit], running: bool) -> Stage:
     # eid_count 在 Scopus 完成時寫入（暫停退回 pending 也保留），以它判斷單位是否已過 Scopus 這一步
     past_scopus = sum(1 for ru in rus if ru.eid_count is not None)
     progress = (f"Scopus {past_scopus}／{total}", f"SciVal {finished}／{total}")
+    fraction = (past_scopus + finished) / (2 * total) if total else None  # Scopus、SciVal 各占一半
 
     def stage(state: str, summary: str = "") -> Stage:
-        return Stage("fetch", FETCH_LABEL, state, summary, href, progress=progress)
+        return Stage("fetch", FETCH_LABEL, state, summary, href, progress=progress, fraction=fraction)
 
     if failed:
         return stage("error", f"{failed} 個失敗")
@@ -141,7 +143,8 @@ def _selfcite_stage(run: Run, rus: list[RunUnit], running: bool,
     progress = (f"單位 {finished}／{total}",) + (_selfcite_detail(live) if running else ())
 
     def stage(state: str, summary: str = "") -> Stage:
-        return Stage("selfcite", SELFCITE_LABEL, state, summary, href, progress=progress)
+        return Stage("selfcite", SELFCITE_LABEL, state, summary, href, progress=progress,
+                     fraction=finished / total if total else None)
 
     if failed:
         return stage("error", f"{failed} 個失敗")

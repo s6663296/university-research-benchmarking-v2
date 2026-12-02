@@ -1,7 +1,6 @@
-"""建立分析版本：查詢預覽、教師數快照（設計 §5.6、§6 步驟 3）。"""
+"""建立分析版本：查詢字串、教師數快照（設計 §5.6、§6 步驟 3）。"""
 
 import json
-from dataclasses import dataclass
 from datetime import date, datetime
 
 from sqlalchemy import select
@@ -18,15 +17,6 @@ from app.mapping.service import latest_version, units_of
 from app.runs.scope import RunConfig, build_groups
 from app.teachers.moe import import_years, latest_import
 from app.teachers.service import TeacherCount, teacher_count, teacher_key
-
-
-@dataclass
-class PreviewRow:
-    unit_id: int
-    label: str
-    school: str
-    query: str
-    teacher: TeacherCount
 
 
 def _plan(session: Session, cfg: RunConfig, today: date | None):
@@ -66,14 +56,6 @@ def _teacher(session: Session, imp, cfg: RunConfig, unit: Unit) -> TeacherCount:
     if imp is None:
         return TeacherCount(None, "missing")
     return teacher_count(session, imp.id, cfg.academic_year, cfg.teacher_column, *teacher_key(unit))
-
-
-def preview_run(session: Session, cfg: RunConfig, today: date | None = None) -> tuple[list[PreviewRow], list[str]]:
-    _, imp, units, schools, errors = _plan(session, cfg, today)
-    rows = [PreviewRow(u.id, f"{u.ncu_dept}－{u.school}" + (f"（{u.dept_zh}）" if not is_ncu(u.school) else ""),
-                       u.school, build_query(u.dept_en, cfg.year_from, cfg.year_to, *schools), _teacher(session, imp, cfg, u))
-            for u in units]
-    return rows, errors
 
 
 def create_run(session: Session, cfg: RunConfig, today: date | None = None) -> Run:

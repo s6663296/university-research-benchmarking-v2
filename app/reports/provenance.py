@@ -21,7 +21,7 @@ from app.elsevier.selfcite import get_strategy
 from app.mapping.service import units_of
 from app.metrics.compute import UnitValues, compute_unit, rank, round2
 from app.metrics.indicators import BY_ID, Indicator
-from app.runs.executor import PUB_FIELDS
+from app.runs.executor import PUB_FIELDS, pub_fields
 from app.runs.scope import COMPARISON_LABELS, RunConfig, build_groups
 from app.teachers.moe import TEACHER_COLUMNS
 
@@ -141,8 +141,8 @@ _PAPER_CACHE_LOCK = threading.Lock()
 
 
 def _paper(scopus_id: str, eid: str, text: str | None) -> Paper:
-    d = json.loads(text) if text else {}
-    # 不保留 raw：說明與明細用不到，留著會讓快取占很多記憶體
+    d = pub_fields(text)
+    # 不含 raw：說明與明細用不到，留著會讓快取占很多記憶體
     metrics = PubMetrics(scopus_id, **{f: d.get(f) for f in PUB_FIELDS},
                          fwci=None if d.get("fwci") is None else Decimal(d["fwci"]))
     return Paper(scopus_id, eid, bool(d.get("in_scival")), metrics)

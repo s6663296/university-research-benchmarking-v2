@@ -75,11 +75,14 @@ def build_groups(units: list[Unit], cfg: RunConfig) -> list[Group]:
     ncu = {u.ncu_dept: u for u in units if is_ncu(u.school)}
     groups: list[Group] = []
     if "benchmark" in cfg.comparisons:
+        by_school_dept: dict[tuple[str, str], list[Unit]] = {}  # 全校分析時逐一掃過所有單位會很慢
+        for u in units:
+            by_school_dept.setdefault((u.school, u.ncu_dept), []).append(u)
         for dept in cfg.ncu_depts:
             if dept not in ncu:
                 continue
             others = [u for school in cfg.schools_for(dept) if not is_ncu(school)
-                      for u in units if u.school == school and u.ncu_dept == dept]
+                      for u in by_school_dept.get((school, dept), ())]
             groups.append(Group("benchmark", dept, (ncu[dept].id, *(u.id for u in others))))
     if "college" in cfg.comparisons:
         colleges = dict.fromkeys(ncu[d].ncu_college for d in cfg.ncu_depts if d in ncu and ncu[d].ncu_college)

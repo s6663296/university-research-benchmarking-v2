@@ -58,3 +58,52 @@ def test_decimal_roundtrip(session):
     session.commit()
     session.expire_all()
     assert session.scalars(select(Result.value)).one() == Decimal("2.575")
+
+
+def test_purge_expired_cache_keeps_valid_and_permanent(engine, session_factory):
+    from datetime import timedelta
+
+    from app.db.models import PERMANENT_ENDPOINTS, ApiCache
+    from app.db.session import purge_expired_cache
+
+    now = datetime.now()
+    yesterday = now - timedelta(days=1)
+    rows = {
+        "today": ("/analytics/scival/publication/metrics", now),
+        "old-scival": ("/analytics/scival/publication/metrics", yesterday),
+        "old-search": ("/content/search/scopus", yesterday),
+        "old-citations": ("/content/abstract/citations", now - timedelta(days=30)),
+        **{f"old-{e}": (e, now - timedelta(days=400)) for e in PERMANENT_ENDPOINTS},
+    }
+    with session_factory() as s:
+        s.add_all(ApiCache(key=k, endpoint=e, fetched_at=t, response_json="{}") for k, (e, t) in rows.items())
+        s.commit()
+
+    assert purge_expired_cache(engine, cache_days=1) == 3
+    with session_factory() as s:
+        assert set(s.scalars(select(ApiCache.key))) == {"today", *(f"old-{e}" for e in PERMANENT_ENDPOINTS)}
+
+
+def test_purge_expired_cache_follows_cache_days(engine, session_factory):
+    from datetime import timedelta
+
+    from app.db.models import ApiCache
+    from app.db.session import purge_expired_cache
+    from app.elsevier.cache import ApiCache as Cache
+
+    now = datetime.now()
+    with session_factory() as s:
+        s.add_all(ApiCache(key=f"d{n}", endpoint="/content/search/scopus", fetched_at=now - timedelta(days=n),
+                           response_json="{}") for n in range(5))
+        s.commit()
+    valid = set(Cache(session_factory, cache_days=3).get_many([f"d{n}" for n in range(5)]))
+    purge_expired_cache(engine, cache_days=3)
+    with session_factory() as s:
+        assert set(s.scalars(select(ApiCache.key))) == valid == {"d0", "d1", "d2"}
+
+
+def test_engine_pragmas(tmp_path):
+    engine = make_engine(tmp_path / "app.db")
+    with engine.connect() as c:
+        assert c.exec_driver_sql("PRAGMA synchronous").scalar() == 1   # NORMAL
+        assert c.exec_driver_sql("PRAGMA journal_size_limit").scalar() == 64 * 1024 * 1024

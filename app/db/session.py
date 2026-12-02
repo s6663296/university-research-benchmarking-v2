@@ -1,3 +1,4 @@
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from alembic import command
@@ -5,7 +6,7 @@ from alembic.config import Config
 from sqlalchemy import Engine, create_engine, delete, event, func, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.models import REFS_ENDPOINT, ApiCache, Base
+from app.db.models import PERMANENT_ENDPOINTS, REFS_ENDPOINT, ApiCache, Base
 
 ALEMBIC_DIR = Path(__file__).resolve().parents[2] / "alembic"
 # 合併 main 時重新編號的 migration：舊版號 → 它原本接在後面的版本。資料庫停在舊版號時先退回，
@@ -15,12 +16,16 @@ RENUMBERED = {"0008_run_api_usage": "0007_import_retired_at"}
 
 def make_engine(db_path: Path) -> Engine:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    # timeout：其他連線寫入中時最多等幾秒（預設 5 秒）；分析最後的重算在背景執行緒寫入，全校分析要好幾秒
+    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False, "timeout": 30})
 
     @event.listens_for(engine, "connect")
     def _pragmas(dbapi_conn, _record):
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA journal_mode=WAL")
+        # WAL 下 NORMAL 不會損毀資料庫，只有斷電時可能少最後幾筆寫入；每次寫入的時間約減半（每個 API 回應都會寫額度與快取）
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.execute("PRAGMA journal_size_limit=67108864")  # 寫回後 WAL 縮到 64 MB 以下，否則停在曾經的最大值
         cur.execute("PRAGMA foreign_keys=ON")
         cur.close()
 
@@ -57,6 +62,25 @@ def clear_all_data(engine: Engine) -> None:
             conn.execute(stmt)
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.exec_driver_sql("VACUUM")  # 釋放磁碟空間
+
+
+def purge_expired_cache(engine: Engine, cache_days: int) -> int:
+    """刪除超過有效天數、不會再被讀到的 API 快取（永久快取除外），回傳刪除的筆數。啟動時呼叫。
+
+    有效與否和 ApiCache.get_many_dated 同一個標準：取得日在最近 cache_days 天內。
+    刪掉後可用空間超過檔案一半時 VACUUM 縮小檔案（全校分析一天可留下數百 MB）。
+    """
+    expired_before = datetime.combine(date.today() - timedelta(days=cache_days - 1), time.min)
+    with engine.begin() as conn:
+        deleted = conn.execute(delete(ApiCache).where(ApiCache.endpoint.not_in(PERMANENT_ENDPOINTS),
+                                                      ApiCache.fetched_at < expired_before)).rowcount
+    if deleted:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            pages = conn.exec_driver_sql("PRAGMA page_count").scalar()
+            if conn.exec_driver_sql("PRAGMA freelist_count").scalar() * 2 > pages:
+                conn.exec_driver_sql("VACUUM")
+                conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")  # VACUUM 整份寫進 WAL，寫回後清空
+    return deleted
 
 
 def refs_cache_stats(session: Session) -> tuple[int, int]:

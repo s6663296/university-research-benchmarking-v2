@@ -1,3 +1,4 @@
+import json
 import time
 
 import httpx
@@ -78,19 +79,24 @@ def test_new_run_omits_connection_panel_and_reuse_link(seeded):
     assert 'name="year_from"' in text
 
 
-def test_preview_shows_queries(seeded):
-    text = seeded.post("/runs/preview", data=FORM).text
-    assert 'AFFIL(&#34;Department of Information Management&#34; W/15 &#34;National Taiwan University&#34;)' in text
-    assert "16" in text  # 台大資管教師數
+def run_queries(client, run_id):
+    with client.app.state.session_factory() as s:
+        return [ru.query for ru in s.scalars(select(RunUnit).where(RunUnit.run_id == run_id))]
 
 
-def test_preview_college_selects_all_depts(seeded):
-    form = {**FORM, "ncu_depts": [], "colleges": ["管理學院"]}
-    assert "Graduate Institute of Accounting&#34; W/15 &#34;National Central University" in seeded.post("/runs/preview", data=form).text
+def test_create_college_selects_all_depts(seeded, respx_mock):
+    FakeElsevier().install(respx_mock)
+    seeded.post("/runs", data={**FORM, "ncu_depts": [], "colleges": ["管理學院"]}, follow_redirects=False)
+    run_id = latest_run_id(seeded)
+    assert any('"Graduate Institute of Accounting" W/15 "National Central University"' in q
+               for q in run_queries(seeded, run_id))
+    wait_done(seeded, run_id)
 
 
-def test_preview_shows_blocking_errors(seeded):
-    assert "今年" in seeded.post("/runs/preview", data={**FORM, "year_to": "2026"}).text
+def test_create_shows_blocking_errors(seeded, respx_mock):
+    FakeElsevier().install(respx_mock)
+    r = seeded.post("/runs", data={**FORM, "year_to": "2026"})
+    assert r.status_code == 400 and "今年" in r.text and run_count(seeded) == 0
 
 
 def test_create_blocked_when_offline(seeded, respx_mock):
@@ -186,8 +192,12 @@ def test_custom_units_submitted_as_checkboxes(seeded, respx_mock):
         from app.db.models import Unit
         ids = [str(u.id) for u in s.query(Unit).limit(2)]
     form = {**FORM, "comparisons": ["benchmark", "college", "custom"], "custom_unit_ids": ids}
-    r = seeded.post("/runs/preview", data=form)
-    assert r.status_code == 200
+    r = seeded.post("/runs", data=form, follow_redirects=False)
+    assert r.status_code == 303
+    run_id = latest_run_id(seeded)
+    with seeded.app.state.session_factory() as s:
+        assert [str(i) for i in json.loads(s.get(Run, run_id).scope_json)["custom_unit_ids"]] == ids
+    wait_done(seeded, run_id)
 
 
 def _groups(client):
