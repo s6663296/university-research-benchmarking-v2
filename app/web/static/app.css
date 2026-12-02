@@ -199,6 +199,7 @@ table.runs td.row-actions form { margin: .1rem 0 .1rem .3rem; }
 }
 table.runs td.api-usage { font-size: .9em; line-height: 1.4; }
 table.runs td.api-usage .num { font-variant-numeric: tabular-nums; }
+table.runs td.api-usage .usage-total { cursor: help; text-decoration: underline dotted var(--primary-line); text-underline-offset: 3px; }
 .pipeline-actions { display: flex; justify-content: center; align-items: center; gap: .6rem; margin-top: 1rem; }
 .pipeline-actions button { padding: .5rem 2rem; font-size: 1rem; }
 .pipeline-actions .stop-button { display: inline-flex; align-items: center; gap: .4em; }

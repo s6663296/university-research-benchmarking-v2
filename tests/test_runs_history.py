@@ -94,7 +94,7 @@ def test_history_shows_api_usage_column(client, web_done_run):
         old_id = old.id
     text = client.get("/runs").text
     assert "<th>API 使用</th>" in text
-    assert "Scopus Search <span class=\"num\">1,234</span>" in text and "SciVal <span class=\"num\">56</span>" in text
+    assert 'title="Scopus Search 1,234&#10;SciVal 56">1,290</span>' in text  # 只顯示總數，明細在滑鼠提示
     assert "Abstract Retrieval" not in text  # 沒用到的 API 不列
     assert "這個分析建立時尚未記錄 API 用量" in text  # old_id 的舊分析
     assert f"/runs/{old_id}" in text

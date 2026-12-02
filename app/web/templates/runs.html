@@ -18,7 +18,7 @@
     <td class="api-usage">
       {%- if x.usage is none %}<span class="muted" title="這個分析建立時尚未記錄 API 用量">—</span>
       {%- elif not x.usage %}<span title="資料全部取自快取，沒有用到額度">0</span>
-      {%- else %}{% for label, n in x.usage %}<div>{{ label }} <span class="num">{{ "{:,}".format(n) }}</span></div>{% endfor %}{% endif -%}
+      {%- else %}<span class="num usage-total" title="{% for label, n in x.usage %}{{ label }} {{ '{:,}'.format(n) }}{% if not loop.last %}&#10;{% endif %}{% endfor %}">{{ "{:,}".format(x.usage | sum(attribute=1)) }}</span>{% endif -%}
     </td>
     <td class="row-actions">
       {%- if x.run.status == "done" %}<a href="/runs/{{ x.run.id }}/xlsx" download>xlsx</a><a href="/runs/{{ x.run.id }}/pptx.zip" download>pptx</a>{% endif %}
