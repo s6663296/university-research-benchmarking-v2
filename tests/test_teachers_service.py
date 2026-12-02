@@ -3,7 +3,7 @@ import pytest
 from app.mapping.service import import_mapping
 from app.teachers.moe import import_moe
 from app.teachers.service import (add_override, auto_link, moe_school, set_links, check_links, teacher_count,
-                                  unit_choices, unmatched)
+                                  teacher_counts, teacher_keys, unit_choices, unmatched)
 from tests.mapping_builder import build_mapping, ncu_rows, sample_mapping
 from tests.moe_builder import build_moe, sample_moe
 
@@ -147,3 +147,17 @@ def test_stale_link_when_code_missing_from_new_import(session):
     assert check_links(session, v.id, imp.id) == ([], [])
     new = import_moe(session, "moe2.xlsx", build_moe([(115, "國立中央大學", "X9", "資管系", 21)]))
     assert [(u.school, u.dept_zh) for u in check_links(session, v.id, new.id)[1]] == [("中央", "資訊管理學系")]
+
+
+def test_teacher_counts_matches_one_by_one(session):
+    v, imp = setup(session, sample_mapping(), sample_moe())
+    auto_link(session, v.id, imp.id)
+    set_links(session, "台大", "資訊管理學系", ["01131002", "01131001"])   # 對到兩列
+    add_override(session, "中央", "資訊管理學系", 114, 23, "第一次")
+    add_override(session, "中央", "資訊管理學系", 114, 22, "第二次")
+    keys = [(school, dept) for school, dept, _ in teacher_keys(session, v.id)] + [("台大", "沒有這個系")]
+    for year in (113, 114):
+        batch = teacher_counts(session, imp.id, year, "total", keys)
+        assert batch == {k: teacher_count(session, imp.id, year, "total", *k) for k in keys}
+    assert batch["中央", "資訊管理學系"].value == 22
+    assert batch["台大", "沒有這個系"].source == "missing"

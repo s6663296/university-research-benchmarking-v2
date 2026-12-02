@@ -7,7 +7,7 @@ from app.db.settings_store import get_setting
 from app.mapping.service import latest_version
 from app.teachers.moe import TEACHER_COLUMNS, import_moe, import_years, latest_import
 from app.teachers.moe_fetch import SOURCE_NAME, SOURCE_URL, MoeFetchError
-from app.teachers.service import (teacher_keys, auto_link, add_override, set_links, check_links, teacher_count,
+from app.teachers.service import (teacher_keys, auto_link, add_override, set_links, check_links, teacher_counts,
                                   unit_choices)
 from app.web.deps import get_session, render
 
@@ -21,9 +21,10 @@ def _page(request: Request, session: Session, year: int | None = None, status_co
     column = get_setting(session, "teacher_column")
     rows, left = [], []
     if imp and version:
-        for school, dept, ncu_dept in teacher_keys(session, version.id):
-            tc = teacher_count(session, imp.id, year, column, school, dept)
-            rows.append(dict(school=school, dept=dept, ncu_dept=ncu_dept, tc=tc))
+        keys = teacher_keys(session, version.id)
+        counts = teacher_counts(session, imp.id, year, column, [(school, dept) for school, dept, _ in keys])
+        rows = [dict(school=school, dept=dept, ncu_dept=ncu_dept, tc=counts[school, dept])
+                for school, dept, ncu_dept in keys]
         left = [dict(u=u, choices=unit_choices(session, imp.id, u.school, u.dept_zh))
                 for u in sum(check_links(session, version.id, imp.id), [])]
     return render(request, "teachers.html", status_code=status_code, imp=imp, version=version, years=years,
