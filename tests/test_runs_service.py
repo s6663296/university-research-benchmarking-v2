@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.db.models import RunUnit, Unit
 from app.mapping.service import import_mapping
 from app.runs.scope import RunConfig
-from app.runs.service import create_run, preview_run
+from app.runs.service import create_run
 from app.teachers.moe import import_moe
 from app.teachers.service import add_override, auto_link
 from tests.mapping_builder import sample_mapping
@@ -31,35 +31,35 @@ def seeded(session):
     return session
 
 
-def test_preview_blocks_without_teacher_import(session):
+def test_create_blocks_without_teacher_import(session):
     import_mapping(session, "m.xlsx", sample_mapping())
-    rows, errors = preview_run(session, cfg(), today=TODAY)
-    assert any("尚未匯入教師數" in e for e in errors)
+    with pytest.raises(ValueError, match="尚未匯入教師數"):
+        create_run(session, cfg(), today=TODAY)
 
 
-def test_preview_blocks_without_mapping(session):
-    _, errors = preview_run(session, cfg(), today=TODAY)
-    assert any("mapping" in e for e in errors)
+def test_create_blocks_without_mapping(session):
+    with pytest.raises(ValueError, match="mapping"):
+        create_run(session, cfg(), today=TODAY)
 
 
-def test_preview_blocks_bad_period(seeded):
-    _, errors = preview_run(seeded, cfg(year_to=2026), today=TODAY)
-    assert any("今年" in e for e in errors)
+def test_create_blocks_bad_period(seeded):
+    with pytest.raises(ValueError, match="今年"):
+        create_run(seeded, cfg(year_to=2026), today=TODAY)
 
 
-def test_preview_blocks_unknown_year(seeded):
-    _, errors = preview_run(seeded, cfg(academic_year=110), today=TODAY)
-    assert any("110" in e for e in errors)
+def test_create_blocks_unknown_year(seeded):
+    with pytest.raises(ValueError, match="110"):
+        create_run(seeded, cfg(academic_year=110), today=TODAY)
 
 
-def test_preview_rows(seeded):
-    rows, errors = preview_run(seeded, cfg(), today=TODAY)
-    assert errors == []
-    by_school = {(r.school, seeded.get(Unit, r.unit_id).ncu_dept): r for r in rows}
-    ntu = by_school[("台大", "資訊管理學系")]
+def test_create_run_queries(seeded):
+    run = create_run(seeded, cfg(), today=TODAY)
+    units = {(seeded.get(Unit, ru.unit_id).school, seeded.get(Unit, ru.unit_id).ncu_dept): ru
+             for ru in run_units(seeded, run.id)}
+    ntu = units[("台大", "資訊管理學系")]
     assert ntu.query.startswith('AFFIL("Department of Information Management" W/15 "National Taiwan University")')
-    assert ntu.teacher.value == 16
-    assert len(rows) == 5  # 中央 3 系所 + 台大資管 + 政治資管
+    assert ntu.teacher_count == 16
+    assert len(units) == 5  # 中央 3 系所 + 台大資管 + 政治資管
 
 
 def test_create_run_snapshots_teacher_counts(seeded):

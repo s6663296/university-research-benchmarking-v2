@@ -30,7 +30,7 @@ from app.reports.trends import CITATION_BASED, RECENT_NOTE, TREND_INDICATORS, fm
 from app.runs.anomaly import KIND_LABELS, resolve_anomaly
 from app.runs.executor import FETCHING
 from app.runs.scope import COMPARISON_LABELS, RunConfig, default_period
-from app.runs.service import create_run, preview_run, schools_needing_af_id
+from app.runs.service import create_run, schools_needing_af_id
 from app.teachers.moe import import_years, latest_import
 from app.web.deps import get_session, render
 from app.web.live import watch_url
@@ -128,15 +128,6 @@ def _form_page(request: Request, session: Session, cfg: RunConfig | None = None,
 def new_run(request: Request, session: Session = Depends(get_session)):
     """分析設定每次都從預設開始重選，不帶入上一次的選擇。"""
     return _form_page(request, session)
-
-
-@router.post("/runs/preview")
-async def preview(request: Request, session: Session = Depends(get_session)):
-    form = await request.form()
-    version = latest_version(session)
-    cfg = config_from_form(form, units_of(session, version.id) if version else [], session)
-    rows, errors = preview_run(session, cfg)
-    return render(request, "_preview.html", rows=rows, errors=errors)
 
 
 @router.post("/runs")

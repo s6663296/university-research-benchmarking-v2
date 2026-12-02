@@ -2,14 +2,15 @@ from datetime import date
 
 import httpx
 import pytest
+from sqlalchemy import select
 
-from app.db.models import SchoolAffiliation
+from app.db.models import RunUnit, SchoolAffiliation, Unit
 from app.elsevier import affiliation
 from app.elsevier.affiliation import Candidate, name_key, pick
 from app.elsevier.client import ElsevierClient
 from app.mapping.service import import_mapping
 from app.runs.scope import RunConfig
-from app.runs.service import create_run, preview_run, schools_needing_af_id
+from app.runs.service import create_run, schools_needing_af_id
 from app.teachers.moe import import_moe
 from app.teachers.service import auto_link
 from tests.mapping_builder import build_mapping, ncu_rows
@@ -93,14 +94,12 @@ def test_run_blocked_until_overlapping_schools_have_codes(session):
     imp = import_moe(session, "moe.xlsx", sample_moe())
     auto_link(session, v.id, imp.id)
     assert schools_needing_af_id(session) == [NTU, NTUST]
-    rows, errors = preview_run(session, cfg(), today=date(2026, 10, 30))
-    assert any("Scopus 機構代碼" in e for e in errors)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Scopus 機構代碼"):
         create_run(session, cfg(), today=date(2026, 10, 30))
     affiliation.set_manual(session, NTU, "60005429")
     affiliation.set_manual(session, NTUST, "60027709")
-    rows, errors = preview_run(session, cfg(), today=date(2026, 10, 30))
-    assert errors == []
-    ntu = next(r for r in rows if r.school == "台大")
+    run = create_run(session, cfg(), today=date(2026, 10, 30))
+    ntu = next(ru for ru in session.scalars(select(RunUnit).where(RunUnit.run_id == run.id))
+               if session.get(Unit, ru.unit_id).school == "台大")
     assert ntu.query.endswith(" AND NOT (AF-ID(60027709) AND NOT AF-ID(60005429))")
     assert session.get(SchoolAffiliation, name_key(NTU)).matched_by == "manual"
