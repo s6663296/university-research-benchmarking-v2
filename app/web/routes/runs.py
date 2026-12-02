@@ -21,7 +21,7 @@ from app.mapping.parser import is_ncu
 from app.mapping.service import latest_version, units_of
 from app.metrics.indicators import BY_ID, INDICATORS
 from app.reports.exports import export_path, record_export
-from app.reports.package import letter_template, write_all_packages, write_dept_package
+from app.reports.package import write_all_packages, write_dept_package
 from app.reports.pptx_report import ReportBuilder, build_dept_report, report_filename
 from app.reports.slide_preview import deck_preview
 from app.reports.xlsx_report import build_run_workbook
@@ -308,8 +308,6 @@ def run_detail(request: Request, run_id: int, ind: str = "summary", busy: int = 
     ctx["busy"], ctx["hl"], ctx["watch"] = bool(busy), hl, watch_url(request, session, run.id)
     if run.status == "done":
         ctx.update(result_context(session, run, ind, sel, grp, view))
-        if ind == "downloads":
-            ctx["letter"] = letter_template(request.app.state.settings)
         if ind == "ai":
             from app.web.routes.ai_summary import ai_progress_context
 
