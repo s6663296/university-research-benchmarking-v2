@@ -14,8 +14,9 @@ from app.reports.emphasis import emphasis, strip_bullet
 from app.ai.baseline import baseline_choices, baseline_for, basis_differences
 from app.db.models import AiChartNote, AiSummary, Run
 from app.funding.service import run_colleges
-from app.reports.college_report import build_college_report, college_report_filename
+from app.reports.college_report import CollegeReportBuilder, build_college_report, college_report_filename
 from app.reports.exports import export_path, record_export
+from app.reports.slide_preview import deck_preview
 from app.web.chart_slides import slides as chart_slides
 from app.web.deps import get_session, render
 from app.web.routes.runs import PPTX_TYPE, _done_run, get_run
@@ -225,6 +226,19 @@ def write_college_zip(session: Session, settings, run_id: int,
 def download_college_zip(request: Request, run_id: int, session: Session = Depends(get_session)):
     zip_path = write_college_zip(session, request.app.state.settings, run_id)
     return FileResponse(zip_path, media_type="application/zip", filename=zip_path.name)
+
+
+@router.get("/runs/{run_id}/preview/college/{college}")
+def preview_college(request: Request, run_id: int, college: str, session: Session = Depends(get_session)):
+    """下載頁右側的全院總結簡報預覽。"""
+    run = _done_run(session, run_id)
+    if college not in run_colleges(session, run):
+        raise HTTPException(404, "這次分析沒有這個學院")
+    text = _fresh_college(session, run, college)
+    if text is None:
+        raise HTTPException(409, NEED_SUMMARY)
+    prs = CollegeReportBuilder(session, run_id, college, text).compose()
+    return render(request, "_deck_preview.html", slides=deck_preview(prs))
 
 
 @router.get("/runs/{run_id}/college-summary/{college}")
