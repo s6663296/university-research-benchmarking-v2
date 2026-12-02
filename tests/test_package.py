@@ -8,7 +8,7 @@ from docx import Document
 from openpyxl import load_workbook
 
 from app.reports.package import (DEFAULT_LETTER_NAME, benchmark_filename, benchmark_workbook, dept_context,
-                                 fill_letter, letter_template, markers_in, teacher_filename, teacher_workbook,
+                                 fill_letter, letter_preview, letter_template, markers_in, teacher_filename, teacher_workbook,
                                  write_all_packages, write_dept_package)
 
 DEPT = "資訊管理學系"
@@ -67,6 +67,14 @@ def test_markers_in_reports_legacy_markers_as_new_ones(tmp_path):
     src = tmp_path / "t.docx"
     src.write_bytes(docx_bytes(lambda d: d.add_paragraph("OOO 與 {{系所}}")))
     assert markers_in(src) == ["{{系所}}", "{{對標學校確認表}}"]
+
+
+def test_letter_preview_splits_markers_and_skips_blank_paragraphs(tmp_path):
+    src = tmp_path / "t.docx"
+    src.write_bytes(docx_bytes(lambda d: (d.add_paragraph("請填 OOO 與 {{系所}}。"), d.add_paragraph("  "),
+                                          d.add_paragraph("謝謝"))))
+    assert letter_preview(src) == [[("請填 ", False), ("OOO", True), (" 與 ", False), ("{{系所}}", True), ("。", False)],
+                                   [("謝謝", False)]]
 
 
 def test_default_letter_template_has_every_marker(settings):
@@ -167,15 +175,19 @@ def test_downloads_tab_lists_packages_and_default_template_notice(client, web_do
     text = client.get(f"/runs/{web_done_run}?ind=downloads").text
     assert f'data-export="/runs/{web_done_run}/exports/packages"' in text
     assert f"/exports/package/dept/%E8%B3%87" in text        # 系所名稱經過 URL 編碼
-    assert "內建信件範本" in text
+    assert 'href="/letter-template">給各位主任所長.docx<' in text
 
 
-def test_settings_upload_and_reset_letter_template(client, web_done_run):
+def test_upload_and_reset_letter_template(client, web_done_run):
+    assert '"/letter-template"' in client.get("/").text              # 上方選單
+    assert "上傳新範本" not in client.get("/settings").text
     data = docx_bytes(lambda d: d.add_paragraph("各位主任：請填 OOO 與 XXX"))
-    r = client.post("/settings/letter-template", files={"file": ("給各位主任所長_確認版.docx", data)})
+    r = client.post("/letter-template", files={"file": ("給各位主任所長_確認版.docx", data)})
     assert r.status_code == 200 and "已換成新的信件範本" in r.text and "給各位主任所長_確認版.docx" in r.text
-    assert "內建信件範本" not in client.get(f"/runs/{web_done_run}?ind=downloads").text
-    assert client.get("/settings/letter-template.docx").content == data
+    assert "改回內建範本" in r.text and r.text.count('class="is-found"') == 2   # OOO、XXX
+    assert "<p>各位主任：請填 <mark>OOO</mark> 與 <mark>XXX</mark></p>" in r.text   # 範本內文預覽
+    assert "給各位主任所長_確認版.docx<" in client.get(f"/runs/{web_done_run}?ind=downloads").text
+    assert client.get("/letter-template/file").content == data
 
     url = f"/runs/{web_done_run}/exports/package/dept/{DEPT}"
     client.post(url)
@@ -184,14 +196,14 @@ def test_settings_upload_and_reset_letter_template(client, web_done_run):
         letter = Document(io.BytesIO(zf.read("給各位主任所長_確認版.docx")))
     assert letter.paragraphs[0].text == f"各位主任：請填 {BENCH} 與 {TEACH}"
 
-    r = client.post("/settings/letter-template/reset")
-    assert "已改回系統內建範本" in r.text
-    assert "內建信件範本" in client.get(f"/runs/{web_done_run}?ind=downloads").text
+    r = client.post("/letter-template/reset")
+    assert "已改回系統內建範本" in r.text and "改回內建範本</button>" not in r.text
+    assert 'href="/letter-template">給各位主任所長.docx<' in client.get(f"/runs/{web_done_run}?ind=downloads").text
 
 
-def test_settings_rejects_non_docx(client):
-    r = client.post("/settings/letter-template", files={"file": ("letter.doc", b"old word")})
+def test_letter_template_rejects_non_docx(client):
+    r = client.post("/letter-template", files={"file": ("letter.doc", b"old word")})
     assert r.status_code == 400 and ".docx" in r.text
-    r = client.post("/settings/letter-template", files={"file": ("letter.docx", b"not a zip")})
+    r = client.post("/letter-template", files={"file": ("letter.docx", b"not a zip")})
     assert r.status_code == 400 and "無法讀取" in r.text
-    assert "系統內建範本" in client.get("/settings").text
+    assert "改回內建範本</button>" not in client.get("/letter-template").text

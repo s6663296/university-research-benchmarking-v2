@@ -1,6 +1,6 @@
 """寄給各系所主管的資料包：Word 信件、對標學校確認表、教師人數確認表、系所簡報（研發處 2026-11-23 第 6～10 題）。
 
-信件範本可在設定頁換成研發處確認版（存在 data/letter_template/），沒有上傳時用 templates/letter_template.docx。
+信件範本可在「信件範本」頁換成研發處確認版（存在 data/letter_template/），沒有上傳時用 templates/letter_template.docx。
 範本中的標記會換成實際內容，見 letter_values；研發處草稿原本用 OOO、XXX 代表兩份 Excel 的檔名，也照樣替換。
 """
 
@@ -30,13 +30,13 @@ DEFAULT_LETTER = Path(__file__).resolve().parents[2] / "templates" / "letter_tem
 DEFAULT_LETTER_NAME = "給各位主任所長.docx"
 LETTER_DIR = "letter_template"
 
-# 範本中可用的標記（設定頁列給使用者看）
+# 範本中可用的標記（信件範本頁列給使用者看）
 MARKERS = {
     "{{系所}}": "系所名稱",
-    "{{學院}}": "系所所屬學院",
+    "{{學院}}": "所屬學院",
     "{{期間}}": "分析期間，例如 2021-2025",
-    "{{對標學校確認表}}": "對標學校確認表的檔名（研發處草稿中的 OOO）",
-    "{{教師人數確認表}}": "教師人數確認表的檔名（研發處草稿中的 XXX）",
+    "{{對標學校確認表}}": "確認表檔名（也可寫 OOO）",
+    "{{教師人數確認表}}": "確認表檔名（也可寫 XXX）",
 }
 LEGACY_MARKERS = {"OOO": "{{對標學校確認表}}", "XXX": "{{教師人數確認表}}"}
 
@@ -115,6 +115,13 @@ def markers_in(path: Path) -> list[str]:
             if m in text:
                 found.add(LEGACY_MARKERS.get(m, m))
     return [m for m in MARKERS if m in found]
+
+
+def letter_preview(path: Path) -> list[list[tuple[str, bool]]]:
+    """範本內文給信件範本頁預覽：每段切成（文字, 是否為標記），略過空白段落。"""
+    pattern = re.compile("(" + "|".join(map(re.escape, _all_markers())) + ")")
+    return [[(part, i % 2 == 1) for i, part in enumerate(pattern.split(p.text)) if part]
+            for p in _paragraphs(Document(str(path))) if p.text.strip()]
 
 
 def save_letter_template(settings: Settings, filename: str, data: bytes) -> list[str]:

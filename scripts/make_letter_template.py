@@ -1,7 +1,7 @@
 """產生系統內建的信件範本 templates/letter_template.docx（研發處「給各位主任所長」信件）。
 
 信中兩份 Excel 的檔名用標記 {{對標學校確認表}}、{{教師人數確認表}}，產生資料包時換成實際檔名。
-研發處若另有修改版，可在「設定 → 信件範本」上傳，不需要改程式。執行：python scripts/make_letter_template.py
+研發處若另有修改版，可在「信件範本」頁上傳，不需要改程式。執行：python scripts/make_letter_template.py
 """
 
 from pathlib import Path

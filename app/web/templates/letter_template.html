@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>信件範本</h1>
+{% if saved %}<div class="notice ok">已換成新的信件範本</div>{% endif %}
+{% if reset %}<div class="notice ok">已改回系統內建範本</div>{% endif %}
+{% if error %}<div class="notice error">{{ error }}</div>{% endif %}
+{% if not letter.is_default and not letter.found %}
+<div class="notice">這份範本沒有任何標記，信件不會自動填入系所名稱與檔名</div>
+{% endif %}
+
+<section class="card letter-template">
+  <div class="letter-side">
+  <div class="letter-current">
+    <a class="letter-file" href="/letter-template/file" download>{{ letter.filename }}</a>
+    <form method="post" action="/letter-template" enctype="multipart/form-data" class="letter-upload">
+      <input type="file" id="letter-file" name="file" accept=".docx" class="sr-only" onchange="this.form.submit()">
+      <label for="letter-file" class="button">上傳新範本</label>
+    </form>
+    {% if not letter.is_default %}
+    <form method="post" action="/letter-template/reset">
+      <button type="submit" class="secondary" onclick="return confirm('確定改回系統內建範本？')">改回內建範本</button>
+    </form>
+    {% endif %}
+  </div>
+  <table class="letter-markers">
+    <tbody>
+    {% for m, desc in markers.items() %}
+      <tr{% if m in letter.found %} class="is-found"{% endif %}>
+        <td><code>{{ m }}</code></td>
+        <td>{{ desc }}</td>
+        <td class="letter-marker-found">{% if m in letter.found %}<span aria-label="範本中有用到" title="範本中有用到">✓</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if preview %}
+  <article class="letter-preview" aria-label="範本內文">
+    {% for para in preview %}<p>{% for text, is_marker in para %}{% if is_marker %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+    {% endfor %}
+  </article>
+  {% endif %}
+</section>
+{% endblock %}

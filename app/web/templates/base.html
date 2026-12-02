@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}系所學術表現分析系統{% endblock %}</title>
   <link rel="icon" href="/static/app.ico">
-  <link rel="stylesheet" href="/static/app.css?v=47">
+  <link rel="stylesheet" href="/static/app.css?v=48">
   <script src="/static/htmx.min.js"></script>
   <script src="/static/table-controls.js?v=5" defer></script>
   <script src="/static/live-patch.js?v=1" defer></script>
@@ -20,7 +20,8 @@
     <nav>
       {% for href, label in [("/", "首頁"), ("/mapping", "對標學校資料表"), ("/teachers", "教師人數統計表"),
                              ("/funding", "計畫經費統計表"), ("/runs/new", "分析設定"),
-                             ("/report-text", "簡報目錄與備註"), ("/runs", "版本紀錄"), ("/settings", "設定")] %}
+                             ("/report-text", "簡報目錄與備註"), ("/letter-template", "信件範本"),
+                             ("/runs", "版本紀錄"), ("/settings", "設定")] %}
       <a href="{{ href }}"{% if href == here %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>

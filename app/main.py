@@ -21,6 +21,7 @@ from app.web.routes import (
     funding,
     history,
     home,
+    letter_template,
     mapping,
     report_text,
     runs,
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(teachers.router)
     app.include_router(funding.router)
     app.include_router(report_text.router)
+    app.include_router(letter_template.router)
     app.include_router(history.router)
     app.include_router(exports.router)
     app.include_router(ai_summary.router)  # 要在 runs 之前，避免被 /runs/{run_id} 系列路由搶先
