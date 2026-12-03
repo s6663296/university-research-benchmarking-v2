@@ -1,7 +1,7 @@
 :root {
   /* 主色（藍）只用於互動、選取、進行中與高亮；檢查狀態一律用狀態色：正確綠、提醒黃、錯誤紅 */
-  --fg: #1c2330;
-  --muted: #5f6774;
+  --fg: #000;
+  --muted: #333;
   --line: #e1e5eb;
   --line-strong: #c4cad3;
   --subtle: #f1f3f6;
@@ -21,7 +21,7 @@
   --brand-deep: #0a2f6b;
   --gold: #ffd60a;
   --gold-soft: #fff6c7;
-  --ink: #0d2550;
+  --ink: #000;
   /* 圓角、陰影、動態：全站同一組 */
   --r-sm: 6px;
   --r-md: 10px;
@@ -676,6 +676,15 @@ td.ev { transition: background-color .12s var(--ease); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #b7c4d8; border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: #8fa3c0; }
+
+/* ── 文字一律黑色，次要文字深灰，避免淺色字看不清楚 ── */
+body, h1, h2, h3, .brand, .brand:hover, .back-link, .recent-id, .recent-row { color: #000; }
+.topbar nav a, .tabs a, th, .stage-label, .report-nav a, .ai-item, .deck-pick { color: #000; }
+.stage-icon { color: #000; }
+.brand-text small, .stage-summary, .stage-progress, .recent-status, .recent-time, .quota-figures, .quota-meta,
+.table-page-status, .ai-meta, .ai-note, .ev-k, .ev-dl dt, .api-key-no, .export-status, .ai-view-state { color: #333; }
+.trend-chart text { fill: #222; }
+::placeholder { color: #666; }
 
 @media (max-width: 900px) {
   .topbar nav { order: 3; }
