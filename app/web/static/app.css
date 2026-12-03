@@ -1,19 +1,27 @@
 :root {
   /* 主色（藍）只用於互動、選取、進行中與高亮；檢查狀態一律用狀態色：正確綠、提醒黃、錯誤紅 */
-  --fg: #222;
-  --muted: #6b6b6b;
-  --line: #d6d6d6;
-  --line-strong: #b9b9b9;
-  --subtle: #eceff2;
-  --bg: #f6f6f6;
+  --fg: #1c2330;
+  --muted: #5f6774;
+  --line: #e1e5eb;
+  --line-strong: #c4cad3;
+  --subtle: #f1f3f6;
+  --bg: #f4f6f9;
   --panel: #fff;
-  --dark: #2f3337;
+  --dark: #17202c;
   --primary: #1f5c99;
+  --primary-hover: #194d82;
+  --primary-press: #143f6b;
   --primary-strong: #cfe0f1;
-  --primary-soft: #e8f0f8;
-  --primary-faint: #f3f7fb;
+  --primary-soft: #e9f1f9;
+  --primary-faint: #f5f9fd;
   --primary-line: #8aa7c7;
-  --primary-ring: rgba(31, 92, 153, .2);
+  --primary-ring: rgba(31, 92, 153, .22);
+  /* 圓角、陰影、動態：全站同一組 */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --shadow-1: 0 1px 2px rgba(23, 32, 44, .05), 0 1px 1px rgba(23, 32, 44, .03);
+  --shadow-2: 0 6px 18px -6px rgba(23, 32, 44, .16), 0 2px 4px rgba(23, 32, 44, .05);
+  --ease: cubic-bezier(.2, .7, .2, 1);
   --danger: #c0262d;
   --danger-soft: #fdecec;
   --ok: #1a7f37;
@@ -489,3 +497,120 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .manual-head h1 { margin: 0; }
 .back-link + .manual-head { padding-left: 2rem; }
 .manual-pdf { display: block; width: 100%; height: calc(100vh - 13rem); min-height: 480px; border: 1px solid var(--line); border-radius: 6px; }
+
+/* ───────────────────────────────────────────────────────────────
+   視覺層：只改顏色、圓角、陰影、字體渲染與滑鼠回饋。
+   不改任何尺寸、間距、排版或元素位置；動態只用 transform / box-shadow，不推動版面。
+   ─────────────────────────────────────────────────────────────── */
+html { -webkit-text-size-adjust: 100%; }
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+::selection { background: var(--primary-strong); color: var(--fg); }
+h1, h2, h3 { color: #121924; }
+
+a { text-underline-offset: 3px; text-decoration-thickness: 1px; transition: color .15s var(--ease); }
+a:hover { color: var(--primary-hover); }
+input[type=checkbox], input[type=radio], progress { accent-color: var(--primary); }
+
+/* 上方選單：細的底線由左畫到右，目前頁面是亮藍底線 */
+.topbar { box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 2px 10px rgba(10, 16, 24, .18); position: relative; z-index: 5; }
+.topbar nav a { position: relative; color: #c9d1dc; text-decoration: none; transition: color .15s var(--ease); }
+.topbar nav a::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 2px; border-radius: 2px;
+  background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .25s var(--ease); }
+.topbar nav a:hover { color: #fff; text-decoration: none; }
+.topbar nav a:hover::after { transform: scaleX(1); }
+.topbar nav a[aria-current] { color: #fff; text-decoration: none; }
+.topbar nav a[aria-current]::after { transform: scaleX(1); background: #6ea8e6; }
+.topbar nav a:focus-visible { outline: 2px solid #6ea8e6; outline-offset: 4px; border-radius: 2px; }
+
+/* 卡片與面板：同一種圓角與淡陰影 */
+.card { border-color: var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+.report-nav, .ai-list, .ai-slide, .ai-edit, .unit-list, .ai-chart-fields { border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+.ai-chart svg, .manual-pdf { border-radius: var(--r-md); }
+.compare-card { border-radius: var(--r-md); transition: background-color .2s var(--ease), border-color .2s var(--ease); }
+.dialog { border-radius: 14px; box-shadow: 0 24px 60px -12px rgba(10, 16, 24, .35); }
+.dialog::backdrop { background: rgba(15, 22, 32, .42); backdrop-filter: blur(2px); }
+.ev-tip { border-color: var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow-2); }
+.ev-drawer { box-shadow: -18px 0 40px -12px rgba(10, 16, 24, .25); }
+.notice { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+
+/* 按鈕：滑過時加深並浮起 1px，按下時壓回 */
+button, .button { border-radius: var(--r-sm);
+  transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease),
+              box-shadow .15s var(--ease), transform .15s var(--ease); }
+button:not(.secondary):not(.danger):not(.deck-pick):not(:disabled):hover,
+.button:not(.secondary):hover { background: var(--primary-hover); border-color: var(--primary-hover); color: #fff;
+  transform: translateY(-1px); box-shadow: 0 4px 12px -4px rgba(31, 92, 153, .45); }
+button.secondary:not(:disabled):hover, .button.secondary:hover { background: var(--primary-soft); color: var(--primary-hover);
+  transform: translateY(-1px); box-shadow: var(--shadow-1); }
+button.danger:not(:disabled):hover { background: #a51f25; border-color: #a51f25; transform: translateY(-1px);
+  box-shadow: 0 4px 12px -4px rgba(192, 38, 45, .45); }
+button:not(.deck-pick):not(:disabled):active, .button:active { transform: translateY(0) scale(.98); box-shadow: none; }
+button:not(.secondary):not(.danger):not(.deck-pick):not(:disabled):active { background: var(--primary-press); }
+button:focus-visible, .button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
+.deck-pick { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+
+/* 輸入欄位：滑過邊框加深，聚焦時藍色外框 */
+input[type=text], input[type=number], input[type=password], input[type=search], select, textarea, .variable-editor {
+  border-color: var(--line-strong); border-radius: var(--r-sm); background-color: #fff;
+  transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
+input[type=text]:hover, input[type=number]:hover, input[type=password]:hover, input[type=search]:hover,
+select:hover, textarea:hover, .variable-editor:hover { border-color: #9aa3af; }
+input[type=text]:focus, input[type=number]:focus, input[type=password]:focus, input[type=search]:focus,
+select:focus, textarea:focus, .variable-editor:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+.table-toolbar input[type=search] { border-radius: var(--r-sm); }
+
+/* 表格：較淡的格線、表頭字色、整列滑過淡藍（不蓋過標記列與簡報預覽） */
+th, td { border-color: var(--line); }
+th { background: var(--subtle); color: #2b3340; }
+.table-scroll > table, .table-view table, .matrix-scroll > table { box-shadow: var(--shadow-1); }
+:where(table:not(.ds-table):not(.quota-grid):not(.api-keys):not(.letter-markers) tbody tr:hover) > td { background: var(--primary-faint); }
+td.ev { transition: background-color .12s var(--ease); }
+
+/* 分頁標籤：滑過變白，目前分頁上緣一條藍線 */
+.tabs a { border-radius: var(--r-sm) var(--r-sm) 0 0; color: #3a4350; border-color: var(--line);
+  transition: background-color .15s var(--ease), color .15s var(--ease); }
+.tabs a:hover { background: var(--panel); color: var(--primary); }
+.tabs a.active { color: var(--primary); box-shadow: inset 0 2px 0 var(--primary); }
+.tabs a.has-pending { color: var(--warn); }
+.ai-views a { transition: color .15s var(--ease), border-color .15s var(--ease); }
+
+/* 首頁流程：可點的步驟滑過時浮起，圓圈換色有過場 */
+.pipeline .stage > a { transition: background-color .2s var(--ease), transform .2s var(--ease), box-shadow .2s var(--ease); border-radius: var(--r-md); }
+.pipeline .stage > a:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); background: var(--panel); }
+.pipeline .stage > a:hover .stage-icon { border-color: var(--primary); color: var(--primary); }
+.pipeline .stage.done > a:hover .stage-icon { color: #fff; border-color: var(--ok); }
+.stage-icon { transition: border-color .2s var(--ease), background-color .2s var(--ease), color .2s var(--ease); }
+.stage.done .stage-icon { box-shadow: 0 2px 6px -2px rgba(26, 127, 55, .5); }
+.pipeline .stage + .stage::before { color: #a3abb7; }
+
+/* 最近分析、系所方格、清單項目：滑過回饋 */
+.recent-row { border-radius: var(--r-sm); transition: background-color .15s var(--ease); }
+.recent-row:hover .recent-id { color: var(--primary); }
+.dept-cells label.dept { border-radius: var(--r-sm);
+  transition: border-color .15s var(--ease), background-color .15s var(--ease), transform .15s var(--ease), box-shadow .15s var(--ease); }
+.dept-cells label.dept:hover { transform: translateY(-1px); box-shadow: var(--shadow-1); }
+.report-nav a, .ai-item { transition: background-color .15s var(--ease), border-color .15s var(--ease); }
+.report-nav a:hover, .ai-item:hover { background: var(--primary-faint); }
+.icon-button { transition: color .15s var(--ease), border-color .15s var(--ease), transform .25s var(--ease), box-shadow .15s var(--ease); }
+.icon-button:hover { transform: rotate(30deg); box-shadow: var(--shadow-1); }
+.icon-button:active { transform: rotate(30deg) scale(.94); }
+.back-link { transition: color .15s var(--ease), transform .2s var(--ease); }
+.back-link:hover { transform: translateX(-3px); }
+
+/* 額度條、進度條：圓頭與過場 */
+.quota-bar, .quota-bar > span { border-radius: 99px; }
+.quota-bar > span { transition: width .4s var(--ease); }
+.var-token, .ai-chip, .letter-preview mark { border-radius: 4px; }
+.deck-slide { border-radius: 4px; box-shadow: var(--shadow-1); }
+
+/* 捲軸：細、淡 */
+* { scrollbar-width: thin; scrollbar-color: #c4cad3 transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #c4cad3; border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: #9aa3af; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; }
+  button:hover, .button:hover, .pipeline .stage > a:hover, .dept-cells label.dept:hover,
+  .icon-button:hover, .back-link:hover { transform: none !important; }
+}
