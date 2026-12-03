@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}系所學術表現分析系統{% endblock %}</title>
   <link rel="icon" href="/static/app.ico">
-  <link rel="stylesheet" href="/static/app.css?v=54">
+  <link rel="stylesheet" href="/static/app.css?v=55">
   <script src="/static/htmx.min.js"></script>
   <script src="/static/table-controls.js?v=5" defer></script>
   <script src="/static/live-patch.js?v=1" defer></script>
@@ -17,7 +17,11 @@
   <header class="topbar">
     {% set path = request.url.path %}
     {% set here = "/runs/new" if path.startswith("/runs/new") else "/runs" if path.startswith("/runs") else "/" ~ path.split("/")[1] %}
-    <nav>
+    <a class="brand" href="/" aria-label="系所學術表現分析系統 首頁">
+      <img src="/static/logo.png" alt="" width="30" height="26">
+      <span class="brand-text"><strong>系所學術表現分析系統</strong><small>國立中央大學 研發處</small></span>
+    </a>
+    <nav aria-label="主選單">
       {% for href, label in [("/", "首頁"), ("/mapping", "對標學校資料表"), ("/teachers", "教師人數統計表"),
                              ("/funding", "計畫經費統計表"), ("/runs/new", "分析設定"),
                              ("/report-text", "簡報目錄與備註"), ("/letter-template", "信件範本"),
