@@ -1,8 +1,7 @@
-"""Mapping 版本：匯入、查詢、差異。"""
+"""Mapping 版本：匯入、查詢。"""
 
 import hashlib
 import threading
-from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -14,28 +13,14 @@ from app.db.models import MappingIssue, MappingVersion, Unit
 from app.mapping import parser
 from app.mapping.parser import Issue, ParseResult, parse_mapping
 
-UnitKey = tuple[str, str]  # (school, ncu_dept)
-
 # 檢查規則的指紋：解析與檢查都在這兩個模組，程式改了指紋就不同，已匯入的版本需要重新檢查
 RULES_HASH = hashlib.sha256(b"".join(Path(m.__file__).read_bytes() for m in (parser, textnorm))).hexdigest()
 _recheck_lock = threading.Lock()
 
 
-@dataclass
-class MappingDiff:
-    added: list[UnitKey] = field(default_factory=list)
-    removed: list[UnitKey] = field(default_factory=list)
-    changed: list[tuple[UnitKey, str, str]] = field(default_factory=list)
-
-
 def latest_version(session: Session) -> MappingVersion | None:
     """目前使用的版本；尚未匯入時為 None。"""
     return session.scalars(select(MappingVersion).where(MappingVersion.retired_at.is_(None))
-                           .order_by(MappingVersion.id.desc()).limit(1)).first()
-
-
-def previous_version(session: Session, version_id: int) -> MappingVersion | None:
-    return session.scalars(select(MappingVersion).where(MappingVersion.id < version_id)
                            .order_by(MappingVersion.id.desc()).limit(1)).first()
 
 
@@ -108,12 +93,3 @@ def _replace_issues(session: Session, version_id: int, issues: list[Issue]) -> N
     session.add_all(MappingIssue(mapping_version_id=version_id, sheet=i.sheet, row=i.row, level=i.level,
                                  message=i.message) for i in issues)
 
-
-def diff_versions(session: Session, old_id: int | None, new_id: int) -> MappingDiff:
-    old = {(u.school, u.ncu_dept): u.dept_en for u in units_of(session, old_id)} if old_id else {}
-    new = {(u.school, u.ncu_dept): u.dept_en for u in units_of(session, new_id)}
-    return MappingDiff(
-        added=sorted(k for k in new if k not in old),
-        removed=sorted(k for k in old if k not in new),
-        changed=sorted((k, old[k], new[k]) for k in new if k in old and old[k] != new[k]),
-    )

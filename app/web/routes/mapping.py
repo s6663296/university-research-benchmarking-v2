@@ -7,8 +7,7 @@ from sqlalchemy.orm import Session
 from app.teachers.moe import latest_import
 from app.teachers.service import auto_link
 from app.mapping.template import mapping_template
-from app.mapping.service import (diff_versions, import_mapping, issues_of, latest_version, previous_version,
-                                 recheck_mapping, units_of)
+from app.mapping.service import import_mapping, issues_of, latest_version, recheck_mapping, units_of
 from app.elsevier import affiliation
 from app.runs.service import schools_needing_af_id
 from app.web.deps import get_session, render
@@ -30,15 +29,13 @@ def template():
 
 def _page(request: Request, session: Session, school: str | None = None, status_code: int = 200, **extra):
     version = latest_version(session)
-    ctx = dict(version=version, issues=[], diff=None, units=[], schools=[], school=school,
+    ctx = dict(version=version, issues=[], units=[], schools=[], school=school,
                message=None, error=None, affiliations=[])
     if version is not None:
         recheck_mapping(session, version)
-        prev = previous_version(session, version.id)
         units = units_of(session, version.id)
         ctx.update(
             issues=issues_of(session, version.id),
-            diff=diff_versions(session, prev.id if prev else None, version.id),
             schools=sorted({u.school for u in units}),
             units=[u for u in units if not school or u.school == school],
             affiliations=[(s, affiliation.get(session, s)) for s in schools_needing_af_id(session)],

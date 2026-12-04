@@ -16,11 +16,10 @@ def test_mapping_page_empty(client):
     assert r.status_code == 200 and "尚未匯入" in r.text
 
 
-def test_upload_page_shows_issues_and_diff(client):
+def test_upload_page_shows_issues(client):
     r = upload(client, REAL)
     assert r.status_code == 200
     assert "缺少「國立中央大學」分頁" in r.text
-    assert "新增 161" in r.text
 
 
 def test_upload_same_file_says_unchanged(client):
