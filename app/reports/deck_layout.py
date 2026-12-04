@@ -64,7 +64,7 @@ _COL_H = COL_HEAD_H + COL_BODY_GAP + COL_BODY_H
 
 # 類型 → 角色 → (字級類, 內建預設框)
 _SPEC: dict[str, dict[str, tuple[str, Box]]] = {
-    "common": {"kicker": ("title", Box(MARGIN, KICKER_Y, CONTENT_W, KICKER_H)),
+    "common": {"kicker": ("title", Box(MARGIN, KICKER_Y, CONTENT_W - 100000, KICKER_H)),
                "title": ("title", Box(MARGIN, TITLE_Y, CONTENT_W, TITLE_H)),
                "subtitle": ("body", Box(MARGIN, SUB_Y, CONTENT_W, SUB_H))},
     "toc": {"body": ("body", Box(MARGIN + 200000, SUB_Y + 100000, CONTENT_W - 400000,

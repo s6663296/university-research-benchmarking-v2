@@ -68,3 +68,51 @@ def test_scale():
     assert Layout({"fonts": {"body": 120}}).scale("body") == 1.2 and Layout({}).scale("table") == 1.0
     assert set_font({}, "body", 100) == {}           # 100% 等於沒改
     assert set_font({}, "body", 130) == {"fonts": {"body": 130}}
+
+
+from app.ai.service import SummaryDraft  # noqa: E402
+from app.db.settings_store import set_setting  # noqa: E402
+from app.reports.pptx_report import ReportBuilder  # noqa: E402
+from tests.deck_signature import TWO_COL  # noqa: E402
+
+
+async def test_title_box_moves_on_every_content_page(session, done_run):
+    set_setting(session, "deck_layout",
+                {"types": {"common": {"title": {"x": 1000000, "y": 600000, "w": 9000000, "h": 600000}}}})
+    prs = ReportBuilder(session, done_run.id, "資訊管理學系").compose()
+    for slide in list(prs.slides)[1:]:
+        t = slide.shapes.title
+        assert (t.left, t.top, t.width) == (1000000, 600000, 9000000)
+        rule = next(s for s in slide.shapes if s.top == 600000 + 600000 + 30000)
+        assert rule.width == 9000000
+
+
+async def test_page_refs_cover_every_slide(session, done_run):
+    b = ReportBuilder(session, done_run.id, "資訊管理學系", TWO_COL)
+    b.compose()
+    assert len(b.page_refs) == len(b.prs.slides) and b.page_refs[0] is None
+    assert [r.key for r in b.page_refs[1:3]] == ["toc", "summary"] and b.page_refs[-1].key == "ai_compare"
+    assert b.page_refs[-2].key == "ai_summary" and b.page_refs[-1].type == "ai_columns"
+
+
+async def test_title_scale_and_too_small_issue(session, done_run):
+    set_setting(session, "deck_layout", {"fonts": {"title": 50}})
+    b = ReportBuilder(session, done_run.id, "資訊管理學系")
+    b.compose()
+    sizes = {r.font.size.pt for p in b.prs.slides[2].shapes.title.text_frame.paragraphs for r in p.runs}
+    assert sizes == {13.0}
+    assert b.issues[2]["common/kicker"] == "字太小"      # 12 × 0.5 = 6pt < 8
+    assert "common/title" not in b.issues.get(2, {})
+
+
+async def test_ai_column_box_drives_pagination(session, done_run):
+    long = "\n".join("・" + "字" * 40 for _ in range(30))
+    set_setting(session, "deck_layout", {"types": {"ai_columns": {
+        "left_col": {"x": 380000, "y": 1500000, "w": 3000000, "h": 2500000}}}})
+    b = ReportBuilder(session, done_run.id, "資訊管理學系", SummaryDraft(long, None, has_baseline=True, challenges="・挑戰"))
+    b.compose()
+    refs = [r for r in b.page_refs[1:] if r.key == "ai_summary"]
+    assert len(refs) > 1 and [r.part for r in refs] == list(range(len(refs)))
+    body = next(s for s in b.prs.slides[-1].shapes if s.name == "ai_columns/left_col" and s.has_text_frame
+                and "字字" in s.text_frame.text)
+    assert body.left == 380000 and body.width == 3000000
