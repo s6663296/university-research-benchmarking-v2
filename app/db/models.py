@@ -118,6 +118,8 @@ class SchoolAffiliation(Base):
     af_name: Mapped[str | None] = mapped_column(String)
     matched_by: Mapped[str] = mapped_column(String, default="auto")  # "auto" 或 "manual"
     candidates_json: Mapped[str] = mapped_column(Text, default="[]")  # 最近一次搜尋的候選，供人工選擇
+    # 名稱包含本校校名的其他機構與分類（affiliation.Related）；NULL 表示還沒分類過
+    related_json: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(default=datetime.now)
 
 
@@ -143,6 +145,8 @@ class Run(Base):
     api_usage_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
     # 期間比較時使用者改選的前期分析；不設外鍵以免刪除前期時卡住，由程式維護
     ai_baseline_run_id: Mapped[int | None] = mapped_column(Integer)
+    # 建立分析時各校要排除的他機構 {校名: [[名稱, AF-ID], ...]}；NULL 為舊分析，只看 mapping 中的學校
+    extra_others_json: Mapped[str | None] = mapped_column(Text)
 
 
 class AiSummary(Base):

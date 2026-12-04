@@ -1,7 +1,7 @@
 """Scopus Search：以單位英文名稱取得期間內所有論文（設計 §6 步驟 4）。"""
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from app.elsevier.affiliation import name_key
@@ -79,8 +79,29 @@ def overlapping_schools(schools: Iterable[str]) -> list[str]:
     return [s for k, s in keys.items() if any(k != o and (k in o or o in k) for o in keys)]
 
 
+# af_ids 的值：一個代碼，或本校主代碼加上主要學院、研究所的代碼
+AfIds = Mapping[str, "str | Sequence[str]"]
+# 名稱包含本校校名、mapping 中沒有的他機構（醫院、他校）：{本校校名: [(機構名稱, AF-ID), ...]}
+ExtraOthers = Mapping[str, Sequence[tuple[str, str]]]
+
+
+def _af(ids: Sequence[str]) -> str:
+    clauses = [f"AF-ID({i})" for i in dict.fromkeys(ids)]
+    return clauses[0] if len(clauses) == 1 else "(" + " OR ".join(clauses) + ")"
+
+
+def _ids(value: "str | Sequence[str] | None") -> tuple[str, ...]:
+    if not value:
+        return (MISSING_AF_ID,)
+    return (value,) if isinstance(value, str) else tuple(value)
+
+
+def extra_of(extra: ExtraOthers | None, school: str) -> list[tuple[str, str]]:
+    return [tuple(o) for o in {name_key(k): v for k, v in (extra or {}).items()}.get(name_key(school), [])]
+
+
 def build_query(dept_en: str, year_from: int, year_to: int, schools: Iterable[str] = (),
-                af_ids: Mapping[str, str] | None = None) -> str:
+                af_ids: AfIds | None = None, extra: ExtraOthers | None = None) -> str:
     """系所片語與校名片語須出現在同一機構字串的鄰近位置（W/NEAR，不分先後）。
 
     不加引號時 Scopus 只要求各字出現在論文任一機構中：台大資管 2021–2025 會抓到 2914 篇，
@@ -91,13 +112,15 @@ def build_query(dept_en: str, year_from: int, year_to: int, schools: Iterable[st
     代碼下」的論文。不能直接用 AF-ID 限定本校：Scopus 有些論文掛在學院層級或合校前的舊代碼（台大工學院、
     交大），2026-11-22 實測全部 201 個單位會漏掉 37 篇；也不能用校名字串排除他校同名系所，那會把兩校合著
     的論文整篇刪掉。af_ids 是 {校名: AF-ID}；缺代碼時查詢式含「AF-ID(待查)」，建立分析前必須先補齊。
+    extra 是 mapping 以外、名稱也包含本校校名的機構（台大醫院、台藝大），一併排除；所有他機構合成一個條件，
+    本校可以有多個代碼（主代碼與主要學院），掛在其中任一個下的論文都保留。
 
     mapping 的英文名稱可用分號分隔多個（系所改名、同一系所的不同寫法）：各名稱的 AFFIL 以 OR 合成一個查詢，
     兩個名稱都比對到的論文只算一次。只有一個名稱時，查詢式與以前完全相同（快取與舊分析不受影響）。
     """
     cleaned = [_clean(s) for s in schools]
     ids = {name_key(k): v for k, v in (af_ids or {}).items()}
-    parts = [_name_clause(name, cleaned, ids) for name in split_names(dept_en) if name]
+    parts = [_name_clause(name, cleaned, ids, extra) for name in split_names(dept_en) if name]
     period = f"AFFILCOUNTRY(Taiwan) AND PUBYEAR > {year_from - 1} AND PUBYEAR < {year_to + 1}"
     if len({excl for _, excl in parts}) == 1:
         # 各名稱排除的他校相同（通常是同一校）：AND NOT 的優先順序最低，放在最後並加括號
@@ -108,15 +131,19 @@ def build_query(dept_en: str, year_from: int, year_to: int, schools: Iterable[st
     return f"({' OR '.join(groups)}) AND {period}"
 
 
-def _name_clause(name: str, schools: list[str], ids: dict[str, str]) -> tuple[str, tuple[str, ...]]:
-    """單一英文名稱的 AFFIL 片語，以及要排除的「只在他校 AF-ID 下」條件。"""
+def _name_clause(name: str, schools: list[str], ids: dict, extra: ExtraOthers | None) -> tuple[str, tuple[str, ...]]:
+    """單一英文名稱的 AFFIL 片語，以及要排除的「只在他機構 AF-ID 下」條件。"""
     dept, school = _split(_clean(name), schools)
     if school is None:
         return f'AFFIL("{dept}")', ()
     own = name_key(school)
-    excl = tuple(f"AF-ID({ids.get(name_key(other), MISSING_AF_ID)}) AND NOT AF-ID({ids.get(own, MISSING_AF_ID)})"
-                 for other in schools if name_key(other) != own and own in name_key(other))
-    return f'AFFIL({_dept_terms(dept)} W/{NEAR} "{school}")', excl
+    others = [i for other in schools if name_key(other) != own and own in name_key(other)
+              for i in _ids(ids.get(name_key(other)))]
+    others += [af_id for _, af_id in extra_of(extra, school)]
+    if not others:
+        return f'AFFIL({_dept_terms(dept)} W/{NEAR} "{school}")', ()
+    excl = f"{_af(others)} AND NOT {_af(_ids(ids.get(own)))}"
+    return f'AFFIL({_dept_terms(dept)} W/{NEAR} "{school}")', (excl,)
 
 
 @dataclass(frozen=True)

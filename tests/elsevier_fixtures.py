@@ -1,6 +1,7 @@
 """測試用：錄下的 Elsevier 回應（已移除 link）與模擬伺服器。"""
 
 import json
+import re
 from functools import cache
 from pathlib import Path
 
@@ -11,6 +12,15 @@ SCOPUS_URL = r".*/content/search/scopus.*"
 SCIVAL_URL = r".*/analytics/scival/publication/metrics.*"
 ABSTRACT_URL = r".*/content/abstract/scopus_id/.*"
 CITATION_OVERVIEW_URL = r".*/content/abstract/citations.*"
+AFFIL_URL = r".*/content/search/affiliation.*"
+
+
+def affiliation_handler(request: httpx.Request) -> httpx.Response:
+    """Affiliation Search：只回傳與查詢校名完全相同的一個機構（沒有名稱相近的他機構）。"""
+    name = re.search(r'AFFIL\("([^"]+)"\)', request.url.params["query"]).group(1)
+    af_id = str(60000000 + sum(map(ord, name)))
+    return httpx.Response(200, json={"search-results": {"opensearch:totalResults": "1", "entry": [
+        {"dc:identifier": f"AFFILIATION_ID:{af_id}", "affiliation-name": name, "city": "", "document-count": "100"}]}})
 
 
 @cache
