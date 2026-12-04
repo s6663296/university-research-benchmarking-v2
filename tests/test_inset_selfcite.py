@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.db.models import RunPublication, RunUnit, Unit
 from app.db.settings_store import set_setting
 from app.elsevier.cache import ApiCache
-from app.elsevier.client import ElsevierClient, ElsevierError
+from app.elsevier.client import ElsevierClient
 from app.elsevier.inset_selfcite import InSetSelfCitations, count_in_set, full_view_refs
 from app.elsevier.scival import citation_count
 from app.runs.executor import SELFCITE_ERROR, execute_run
@@ -67,9 +67,9 @@ async def test_count_and_permanent_cache(respx_mock, session_factory):
     assert route.call_count == 4 and again.fetched == 0 and search.call_count == 1
 
 
+# scival_pubset 已併入 scival_pubset_ref，只剩舊分析會用到
 @pytest.mark.parametrize("strategy", ["scival_pubset_ref", "scival_pubset"])
 async def test_run_subtracts_citations_within_each_unit(session, session_factory, respx_mock, strategy):
-    set_setting(session, "self_citation_strategy", strategy)
     ids = ids67()
     base = base_citations()
     im = ids[0:20]                         # 中央資管
@@ -81,7 +81,8 @@ async def test_run_subtracts_citations_within_each_unit(session, session_factory
                         refs={q1: [p], q2: [p, "999"], outside: [p], extra: [p]})
     fake.install(respx_mock)
     run = make_run(session)
-    assert run.self_citation_strategy == strategy
+    run.self_citation_strategy = strategy
+    session.commit()
     elsevier = fake_client()
     await execute_run(run.id, session_factory, elsevier)
     assert elsevier.wait_for_quota_reset   # 補齊參考文獻用完額度時，等重置後自動續查
@@ -119,9 +120,10 @@ async def test_other_strategies_do_not_fetch_references(session, session_factory
 
 
 async def test_run_marks_failures_in_the_selfcite_step(session, session_factory, respx_mock):
-    set_setting(session, "self_citation_strategy", "scival_pubset")   # 每篇都要抓參考文獻
     FakeElsevier(abstract_status=500).install(respx_mock)
     run = make_run(session)
+    run.self_citation_strategy = "scival_pubset"   # 舊分析：每篇都要抓參考文獻
+    session.commit()
     await execute_run(run.id, session_factory, fake_client())
     session.expire_all()
     failed = session.scalars(select(RunUnit).where(RunUnit.run_id == run.id, RunUnit.status == "failed")).all()
@@ -161,9 +163,18 @@ async def test_ref_filter_fetches_only_citers(respx_mock):
     assert len(groups) > 1 and sum(map(len, groups)) == 300
 
 
-async def test_ref_filter_stops_when_ref_unusable(respx_mock):
+async def test_ref_filter_falls_back_to_all_references(respx_mock):
     from app.elsevier.ref_selfcite import RefSelfCitations
-    respx_mock.get(url__regex=SCOPUS_URL).mock(return_value=httpx.Response(
+    refs = {"2": ["1"], "3": ["1", "2"]}
+    search = respx_mock.get(url__regex=SCOPUS_URL).mock(return_value=httpx.Response(
         200, json={"search-results": {"opensearch:totalResults": "0", "entry": []}}))
-    with pytest.raises(ElsevierError, match="REF"):
-        await RefSelfCitations(client()).count(["1"], {"1": 3}, query="AFFIL(x)")
+    route = respx_mock.get(url__regex=ABSTRACT_URL).mock(side_effect=lambda req: httpx.Response(
+        200, json=abstract_full(refs.get(req.url.path.rsplit("/", 1)[-1], []))))
+    ids = ["1", "2", "3", "4"]
+    # REF() 檢查找不到已知的引用關係：改抓全部論文的參考文獻，數字照算
+    counter = RefSelfCitations(client())
+    assert await counter.count(ids, {"1": 5, "2": 1}, query="AFFIL(x)") == {"1": 2, "2": 1}
+    assert route.call_count == 4 and search.call_count == 1
+    # 單位沒有 Scopus 查詢時也一樣
+    assert await RefSelfCitations(client()).count(ids, {"1": 5, "2": 1}) == {"1": 2, "2": 1}
+    assert search.call_count == 1
