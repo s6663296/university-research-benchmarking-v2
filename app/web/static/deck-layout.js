@@ -33,6 +33,7 @@
     try {
       const r = await fetch(url);
       if (r.ok) await swap(r);
+      else if (!editor()) leave();       // 進不了編輯器（例如全院總結已過時）：回到一般預覽
     } finally {
       preview().classList.remove('htmx-request');
     }
@@ -60,6 +61,14 @@
   }
 
   // ---- 進出編輯模式、切換簡報 ----
+  function leave() {
+    editing = false;
+    selectedRole = null;
+    const t = toggle();
+    t.setAttribute('aria-pressed', 'false');
+    t.textContent = '編輯版面';
+    htmx.ajax('GET', currentPick().getAttribute('hx-get'), { target: '#deck-preview' });
+  }
   function setEditing(on) {
     editing = on;
     const t = toggle();
@@ -136,8 +145,6 @@
       h.dataset.dir = dir;
       box.appendChild(h);
     }
-    const scope = ed.querySelector(`input[name=dl-scope][value=${box.dataset.layer === 'page' ? 'page' : 'type'}]`);
-    if (scope) scope.checked = true;
   }
   const selected = () => document.querySelector('.dl-box.dl-selected');
   const scopeValue = () => (editor().querySelector('input[name=dl-scope]:checked') || {}).value || 'type';
@@ -278,7 +285,7 @@
   }
 
   // ---- 鍵盤：方向鍵微調、Ctrl+Z 復原、Esc 取消選取 ----
-  let nudgeTimer = null;
+  let nudgeTimer = null, nudged = false;
   document.addEventListener('keydown', e => {
     const ed = editor();
     if (!ed || e.target.closest('input, select, textarea, dialog')) return;
@@ -297,11 +304,14 @@
     const [x, y, w, h] = emuOf(box);
     place(box, clamp([x + delta[0], y + delta[1], w, h]));
     markOverlaps();
+    nudged = true;
     clearTimeout(nudgeTimer);
   });
+  // 只有方向鍵真的移動過框才存檔（在下拉選單、單選鈕上按方向鍵不算）
   document.addEventListener('keyup', e => {
     const box = selected();
-    if (!box || !e.key.startsWith('Arrow')) return;
+    if (!box || !nudged || !e.key.startsWith('Arrow')) return;
+    nudged = false;
     clearTimeout(nudgeTimer);
     nudgeTimer = setTimeout(() => saveBox(box), 300);
   });

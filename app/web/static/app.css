@@ -501,6 +501,7 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .deck-editor .deck-slide { overflow: visible; touch-action: none; user-select: none; }
 .dl-box { outline: 1px dashed var(--primary-line); outline-offset: -1px; cursor: move; background: transparent; }
 .dl-box:hover { outline: 1px solid var(--primary); background: rgba(31, 92, 153, .04); }
+.dl-box[data-layer=page] { outline: 1px dotted #b7791f; }
 .dl-box.dl-selected { outline: 2px solid var(--primary); background: rgba(31, 92, 153, .06); z-index: 2; }
 .dl-box:focus-visible { outline: 2px solid var(--primary); }
 .dl-box.dl-overlap, .dl-box.dl-issue { outline: 2px solid var(--danger); }

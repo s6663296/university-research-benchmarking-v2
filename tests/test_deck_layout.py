@@ -211,3 +211,14 @@ async def test_toc_shrinks_into_small_box(session, done_run):
     b.compose()
     toc = _named(b.prs.slides[1], "toc/body")
     assert toc.top == 1300000 and max(r.font.size.pt for p in toc.text_frame.paragraphs for r in p.runs) < 20
+
+
+async def test_minimal_boxes_never_produce_negative_shapes(session, done_run):
+    from app.reports.deck_layout import ROLES
+    tiny = {"x": 380000, "y": 1500000, "w": MIN_SIZE, "h": MIN_SIZE}
+    set_setting(session, "report_trends", True)
+    set_setting(session, "deck_layout", {"types": {t: {r: tiny for r in roles} for t, roles in ROLES.items()}})
+    prs = ReportBuilder(session, done_run.id, "資訊管理學系", TWO_COL).compose()
+    for i, slide in enumerate(prs.slides):
+        for s in slide.shapes:
+            assert s.width > 0 and s.height > 0, (i, s.name, s.width, s.height)

@@ -486,7 +486,7 @@ class DeckBuilder:
                      color=GRAY, bold=False, anchor=MSO_ANCHOR.TOP, x_pad: int = 0):
         """框內自動縮字的文字框：字級上下限乘上該類倍率，記錄放不下／字太小。"""
         scale = self.layout.scale(kind)
-        width = box.w - 2 * x_pad
+        width = max(box.w - 2 * x_pad, PT)
         pt, fits = _fit_pt(text, width, box.h, max_pt * scale, min_pt * scale)
         shape = _text(slide, text, box.x + x_pad, box.y, width, box.h, Pt(pt), color, bold, anchor=anchor)
         shape.name = role
@@ -570,8 +570,9 @@ class DeckBuilder:
         cols = []
         for role, (head, text), color in (("left_col", left, YELLOW), ("right_col", right, BLUE)):
             box = self._box(first, "ai_columns", role)
-            body = Box(box.x, box.y + COL_HEAD_H + COL_BODY_GAP, box.w, max(box.h - COL_HEAD_H - COL_BODY_GAP, PT))
-            cols.append((f"ai_columns/{role}", head, _points(text), color, box, body))
+            head_h = min(COL_HEAD_H, box.h)          # 框很矮時色塊不超出框
+            body = Box(box.x, box.y + head_h + COL_BODY_GAP, box.w, max(box.h - head_h - COL_BODY_GAP, PT))
+            cols.append((f"ai_columns/{role}", head, _points(text), color, box._replace(h=head_h), body))
         scale = self.layout.scale("body")
         size, min_size = COL_MAX_PT * scale, COL_MIN_PT * scale
         while size > min_size and any(_points_height(pts, size, body.w) > body.h for _, _, pts, _, _, body in cols):
@@ -583,8 +584,8 @@ class DeckBuilder:
             slide = self._slide(title + ("（續）" if page else ""), kicker, page=ref)
             index = len(self.prs.slides) - 1
             for (role, head, _, color, box, body), pages in zip(cols, chunks):
-                _rect(slide, box.x, box.y, box.w, COL_HEAD_H, color).name = role
-                head_box = Box(box.x, box.y, box.w, COL_HEAD_H)
+                _rect(slide, box.x, box.y, box.w, box.h, color).name = role
+                head_box = box
                 self._fitted_text(slide, role, head, head_box, 20, 12, "title", WHITE, True, MSO_ANCHOR.MIDDLE,
                                   x_pad=150000)
                 points = pages[page] if page < len(pages) else []
