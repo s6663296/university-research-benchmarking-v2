@@ -212,10 +212,14 @@
   <p><a class="button" href="/runs/{{ run.id }}/xlsx" download>下載 xlsx</a></p>
 </div>
 {% if report_depts %}
+<div class="deck-side">
+<div class="deck-toolbar"><button type="button" class="secondary deck-edit-toggle" aria-pressed="false">編輯版面</button></div>
 <section id="deck-preview" class="deck-preview" aria-label="簡報預覽"
   hx-get="/runs/{{ run.id }}/preview/dept/{{ report_depts[0] | urlencode }}" hx-trigger="load" hx-indicator="#deck-preview">
   <div class="deck-slide"></div>
 </section>
+</div>
+<script src="/static/deck-layout.js?v=2" defer></script>
 {% endif %}
 </div>
 <script>

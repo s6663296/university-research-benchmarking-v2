@@ -33,6 +33,7 @@
   document.addEventListener('submit', event => {
     if (event.defaultPrevented) return;
     const form = event.target;
+    if (form.method === 'dialog') return;     // 對話框內的表單只關閉對話框，不換頁
     const target = event.submitter?.getAttribute('formtarget') || form.target;
     if (target && target !== '_self') return;
     show();

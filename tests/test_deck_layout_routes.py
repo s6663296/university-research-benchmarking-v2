@@ -114,3 +114,9 @@ def test_layout_reaches_download(client, web_done_run):
                                               scope="type", x=1000000, y=500000, w=9000000, h=530000))
     p = Presentation(BytesIO(client.get(f"/runs/{web_done_run}/pptx/{DEPT}").content))
     assert p.slides[3].shapes.title.left == 1000000
+
+
+def test_downloads_tab_has_layout_editor_entry(client, web_done_run):
+    page = client.get(f"/runs/{web_done_run}?ind=downloads").text
+    assert "/static/deck-layout.js" in page and 'deck-edit-toggle' in page and "編輯版面" in page
+    assert client.get("/static/deck-layout.js").status_code == 200
