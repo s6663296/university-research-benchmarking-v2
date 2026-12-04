@@ -116,3 +116,98 @@ async def test_ai_column_box_drives_pagination(session, done_run):
     body = next(s for s in b.prs.slides[-1].shapes if s.name == "ai_columns/left_col" and s.has_text_frame
                 and "字字" in s.text_frame.text)
     assert body.left == 380000 and body.width == 3000000
+
+
+from tests.test_pptx_report import tables_on  # noqa: E402
+
+
+def _named(slide, name):
+    return next(s for s in slide.shapes if s.name == name)
+
+
+async def test_indicator_type_override_hits_all_indicator_pages(session, done_run):
+    set_setting(session, "deck_layout",
+                {"types": {"indicator": {"notes": {"x": 6000000, "y": 5000000, "w": 5000000, "h": 1000000}}}})
+    b = ReportBuilder(session, done_run.id, "資訊管理學系")
+    b.compose()
+    pages = [(slide, ref) for slide, ref in zip(b.prs.slides, b.page_refs) if ref and ref.type == "indicator"]
+    assert len(pages) == 6
+    for slide, ref in pages:
+        note = _named(slide, "indicator/notes")
+        assert (note.left, note.top) == (6000000, 5000000)
+
+
+async def test_page_override_only_hits_that_page(session, done_run):
+    set_setting(session, "deck_layout", {"pages": {"fwci": {"indicator/left_table": {
+        "x": 380000, "y": 1830000, "w": 8000000, "h": 3000000}}}})
+    b = ReportBuilder(session, done_run.id, "資訊管理學系")
+    b.compose()
+    widths = {ref.key: _named(slide, "indicator/left_table").width
+              for slide, ref in zip(b.prs.slides, b.page_refs) if ref and ref.type == "indicator"}
+    assert widths["fwci"] == 8000000 and widths["top1"] == HALF_W
+
+
+async def test_pair_uses_each_box_width_and_shared_size(session, done_run):
+    set_setting(session, "deck_layout", {"types": {"indicator": {"left_table": {
+        "x": 380000, "y": 1830000, "w": 3000000, "h": 3640000}}}})
+    prs = ReportBuilder(session, done_run.id, "資訊管理學系").compose()
+    left, right = [s for s in prs.slides[4].shapes if s.has_table]
+    assert left.width == 3000000 and right.width == HALF_W
+
+    def font(t):
+        return {r.font.size.pt for c in t.table.rows[1].cells for p in c.text_frame.paragraphs for r in p.runs}
+    assert font(left) == font(right)
+
+
+def _title_pt(prs, i):
+    return prs.slides[i].shapes.title.text_frame.paragraphs[0].runs[0].font.size
+
+
+def _table_pt(prs, i):
+    return max(r.font.size.pt for c in tables_on(prs.slides[i])[0].rows[1].cells
+               for p in c.text_frame.paragraphs for r in p.runs)
+
+
+async def test_table_scale_changes_table_font_only(session, done_run):
+    base = ReportBuilder(session, done_run.id, "資訊管理學系").compose()
+    set_setting(session, "deck_layout", {"fonts": {"table": 60}})
+    small = ReportBuilder(session, done_run.id, "資訊管理學系").compose()
+    assert _table_pt(small, 4) < _table_pt(base, 4) and _title_pt(small, 4) == _title_pt(base, 4)
+
+
+async def test_summary_continuation_shares_page_override(session, done_run):
+    set_setting(session, "deck_layout", {"pages": {"summary": {"summary/table": {
+        "x": 380000, "y": 1460000, "w": 11432000, "h": 900000}}}})
+    b = ReportBuilder(session, done_run.id, "資訊管理學系")
+    b.compose()
+    pages = [(slide, ref) for slide, ref in zip(b.prs.slides, b.page_refs) if ref and ref.key == "summary"]
+    assert [ref.part for _, ref in pages] == list(range(len(pages))) and len(pages) > 1
+    assert all(_named(slide, "summary/table").top == 1460000 for slide, _ in pages)
+
+
+async def test_tiny_table_box_flags_issue(session, done_run):
+    set_setting(session, "deck_layout", {"types": {"indicator": {"left_table": {
+        "x": 380000, "y": 1830000, "w": 600000, "h": 300000}}}})
+    b = ReportBuilder(session, done_run.id, "資訊管理學系")
+    b.compose()
+    assert b.issues[4]["indicator/left_table"] == "放不下"
+
+
+async def test_trend_chart_box_and_font(session, done_run):
+    set_setting(session, "report_trends", True)
+    set_setting(session, "deck_layout", {"fonts": {"table": 150},
+                                         "types": {"trend": {"right_chart": {"x": 6500000, "y": 2000000, "w": 5000000, "h": 3000000}}}})
+    b = ReportBuilder(session, done_run.id, "資訊管理學系")
+    b.compose()
+    slide, ref = next((s, r) for s, r in zip(b.prs.slides, b.page_refs) if r and r.type == "trend")
+    chart = _named(slide, "trend/right_chart")
+    assert (chart.left, chart.width) == (6500000, 5000000) and chart.chart.font.size.pt == 16.5
+    assert ref.key.startswith("trend:")
+
+
+async def test_toc_shrinks_into_small_box(session, done_run):
+    set_setting(session, "deck_layout", {"types": {"toc": {"body": {"x": 580000, "y": 1300000, "w": 6000000, "h": 2000000}}}})
+    b = ReportBuilder(session, done_run.id, "資訊管理學系")
+    b.compose()
+    toc = _named(b.prs.slides[1], "toc/body")
+    assert toc.top == 1300000 and max(r.font.size.pt for p in toc.text_frame.paragraphs for r in p.runs) < 20
