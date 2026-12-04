@@ -3,11 +3,14 @@
 版面是全域的（存在設定 deck_layout），套用到所有系所與全院簡報；編輯時看的是目前選取的那份簡報。
 """
 
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.db.settings_store import get_setting
-from app.reports.deck_layout import FONT_KINDS, ROLES, SLIDE_W, Layout, clean_layout
+from app.db.settings_store import get_setting, set_setting
+from app.reports.deck_layout import (FONT_KINDS, ROLES, SLIDE_W, Box, Layout, clean_layout, reset_box, set_box,
+                                     set_font)
 from app.reports.pptx_report import DeckBuilder
 from app.reports.slide_preview import deck_preview
 from app.web.deps import get_session, render
@@ -82,3 +85,122 @@ def render_editor(request: Request, session: Session, run_id: int, deck: str, na
 def deck_editor(request: Request, run_id: int, deck: str, name: str, page: str | None = None, part: int = 0,
                 session: Session = Depends(get_session)):
     return render_editor(request, session, run_id, deck, name, page, part)
+
+
+async def _form(request: Request) -> dict:
+    form = await request.form()
+    return {k: str(v) for k, v in form.items()}
+
+
+def _save_and_render(request: Request, session: Session, form: dict, raw: dict | None = None):
+    """存檔（raw 為 None 表示不改版面），再回傳同一邏輯頁重組後的編輯片段。"""
+    try:
+        run_id, part = int(form["run_id"]), int(form.get("part") or 0)
+    except (KeyError, ValueError):
+        raise HTTPException(400, "缺少簡報資訊")
+    if raw is not None:
+        set_setting(session, "deck_layout", clean_layout(raw))
+    return render_editor(request, session, run_id, form.get("deck", ""), form.get("name", ""),
+                         form.get("page") or None, part)
+
+
+def _role(form: dict) -> tuple[str, str]:
+    page_type, role = form.get("page_type", ""), form.get("role", "")
+    if role not in ROLES.get(page_type, {}):
+        raise HTTPException(400, "沒有這個框")
+    return page_type, role
+
+
+def _current(session: Session) -> dict:
+    return clean_layout(get_setting(session, "deck_layout"))
+
+
+@router.post("/deck-layout/box")
+async def update_box(request: Request, session: Session = Depends(get_session)):
+    """拖拉或縮放一個框；scope=type 改同類頁面（並移除此頁的單頁設定），scope=page 只改此頁。"""
+    form = await _form(request)
+    page_type, role = _role(form)
+    try:
+        box = Box(*(int(float(form[k])) for k in "xywh"))
+    except (KeyError, ValueError):
+        raise HTTPException(400, "框的位置不正確")
+    scope = "page" if form.get("scope") == "page" else "type"
+    return _save_and_render(request, session, form,
+                            set_box(_current(session), page_type, role, form.get("page"), scope, box))
+
+
+@router.post("/deck-layout/font")
+async def update_font(request: Request, session: Session = Depends(get_session)):
+    form = await _form(request)
+    if form.get("kind") not in FONT_KINDS:
+        raise HTTPException(400, "沒有這種字級")
+    try:
+        pct = float(form["pct"])
+    except (KeyError, ValueError):
+        raise HTTPException(400, "字級不正確")
+    return _save_and_render(request, session, form, set_font(_current(session), form["kind"], pct))
+
+
+@router.post("/deck-layout/reset")
+async def reset(request: Request, session: Session = Depends(get_session)):
+    """all=1 還原全部；否則還原一個框的一層（單頁設定 → 同類頁面 → 預設）。"""
+    form = await _form(request)
+    if form.get("all") == "1":
+        return _save_and_render(request, session, form, {})
+    page_type, role = _role(form)
+    return _save_and_render(request, session, form, reset_box(_current(session), page_type, role, form.get("page")))
+
+
+@router.post("/deck-layout/replace")
+async def replace(request: Request, session: Session = Depends(get_session)):
+    """整份版面換成指定內容（復原上一步用）。"""
+    form = await _form(request)
+    try:
+        raw = json.loads(form.get("layout", ""))
+    except ValueError:
+        raise HTTPException(400, "版面資料不正確")
+    return _save_and_render(request, session, form, raw)
+
+
+def _preset_name(form: dict) -> str:
+    name = form.get("preset_name", "").strip()
+    if not name:
+        raise HTTPException(400, "請輸入版型名稱")
+    return name
+
+
+@router.post("/deck-layout/presets/save")
+async def save_preset(request: Request, session: Session = Depends(get_session)):
+    """目前版面另存成版型；名稱已存在時要 overwrite=1 才覆寫。"""
+    form = await _form(request)
+    name = _preset_name(form)
+    presets = get_setting(session, "deck_layout_presets")
+    if name in presets and form.get("overwrite") != "1":
+        raise HTTPException(409, "已有同名版型")
+    presets[name] = _current(session)
+    set_setting(session, "deck_layout_presets", presets)
+    set_setting(session, "deck_layout_preset", name)
+    return _save_and_render(request, session, form)
+
+
+@router.post("/deck-layout/presets/apply")
+async def apply_preset(request: Request, session: Session = Depends(get_session)):
+    form = await _form(request)
+    name = _preset_name(form)
+    presets = get_setting(session, "deck_layout_presets")
+    if name not in presets:
+        raise HTTPException(404, "沒有這個版型")
+    set_setting(session, "deck_layout_preset", name)
+    return _save_and_render(request, session, form, presets[name])
+
+
+@router.post("/deck-layout/presets/delete")
+async def delete_preset(request: Request, session: Session = Depends(get_session)):
+    form = await _form(request)
+    name = _preset_name(form)
+    presets = get_setting(session, "deck_layout_presets")
+    presets.pop(name, None)
+    set_setting(session, "deck_layout_presets", presets)
+    if get_setting(session, "deck_layout_preset") == name:
+        set_setting(session, "deck_layout_preset", "")
+    return _save_and_render(request, session, form)
