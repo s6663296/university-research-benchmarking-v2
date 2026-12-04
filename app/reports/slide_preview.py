@@ -34,6 +34,15 @@ def _fill(fill) -> str | None:
     return _hex(fill.fore_color.rgb) if fill.type == MSO_FILL.SOLID else None
 
 
+def _para_pt(para) -> float:
+    """段落的字級：取最大的文字片段；空段落依段落結尾的字級（PowerPoint 以此決定空行高度）。"""
+    sizes = [r.font.size.pt if r.font.size else DEFAULT_PT for r in para.runs]
+    if sizes:
+        return max(sizes)
+    end = para._p.find(qn("a:endParaRPr"))
+    return int(end.get("sz")) / 100 if end is not None and end.get("sz") else DEFAULT_PT
+
+
 class _Units:
     def __init__(self, slide_width: int):
         self.width = slide_width
@@ -72,7 +81,8 @@ class _Units:
             mar = ppr.get("marL") if ppr is not None else None
             left = int(mar) if mar is not None else para.level * LEVEL_INDENT
             indent = int(ppr.get("indent", 0)) if ppr is not None else 0
-            style = [f"text-align:{ALIGN.get(para.alignment, 'left')}"]
+            # 段落本身也要設字級：否則行高沿用網頁字級，預覽縮小時每行都被撐高、表格超出版面
+            style = [f"font-size:{self.font(_para_pt(para))}", f"text-align:{ALIGN.get(para.alignment, 'left')}"]
             if left:
                 style.append(f"padding-left:{self.cq(left)}")
             if indent:

@@ -22,6 +22,14 @@ async def test_preview_has_every_slide_and_table_cell(session, done_run):
             assert {c.text.replace("\n", "") for row in table.rows for c in row.cells if not c.is_spanned} <= shown
 
 
+async def test_preview_paragraph_font_matches_text(session, done_run):
+    # 段落沒設字級時行高沿用網頁字級（15px），預覽縮小後表格每列被撐高、蓋到底部註腳
+    slides = deck_preview(ReportBuilder(session, done_run.id, "資訊管理學系").compose())
+    table = next(item for page in slides for item in page.items if item["kind"] == "table")
+    para = table["rows"][1]["cells"][0]["paras"][0]
+    assert para["style"].startswith("font-size:") and para["style"].split(";")[0] in para["runs"][0]["style"]
+
+
 async def test_preview_draws_trend_lines(session, done_run):
     set_setting(session, "report_trends", True)
     slides = deck_preview(ReportBuilder(session, done_run.id, "資訊管理學系").compose())
