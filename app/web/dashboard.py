@@ -6,11 +6,12 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Anomaly, Export, Run, RunUnit
+from app.db.import_session import previous_imports
+from app.db.models import Anomaly, Export, FundingImport, MappingVersion, Run, RunUnit, TeacherImport
 from app.elsevier.inset_selfcite import InSetSelfCitations
 from app.elsevier.quota import SHORT_LABELS
 from app.elsevier.selfcite import get_strategy
-from app.funding.service import effective_imports, imports as funding_imports
+from app.funding.service import effective_imports, import_years as funding_years, imports as funding_imports
 from app.mapping.service import error_count, latest_version, recheck_mapping
 from app.runs.executor import SELFCITE_ERROR
 from app.runs.manager import Refetch
@@ -81,6 +82,24 @@ def _funding(session: Session) -> Stage:
         return Stage("funding", label, "todo", "略過", "/funding")
     years = list(effective_imports(session))
     return Stage("funding", label, "done", f"{years[0]}～{years[-1]} 年度" if years else "", "/funding", files[0].filename)
+
+
+def _span(years: list[int], unit: str) -> str:
+    return f"{min(years)}～{max(years)} {unit}" if years else ""
+
+
+def previous_summary(session: Session) -> list[tuple[str, str]]:
+    """首頁詢問可帶入的上次資料：（資料名稱, 檔名或年度）。"""
+    found = previous_imports(session)
+    summary = []
+    if found.get(MappingVersion):
+        summary.append(("對標學校資料表", found[MappingVersion][0].filename))
+    if found.get(TeacherImport):
+        summary.append(("教師人數統計表", _span(import_years(found[TeacherImport][0]), "學年度")))
+    if found.get(FundingImport):
+        years = [y for imp in found[FundingImport] for y in funding_years(imp)]
+        summary.append(("計畫經費統計表", _span(years, "年度")))
+    return summary
 
 
 HALTED = {"stopped": "已停止", "failed": "分析失敗"}  # 其餘未在背景執行的狀態都視為中斷

@@ -1,9 +1,11 @@
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
+from app.db.import_session import dismiss_previous_imports, restore_previous_imports
 from app.db.models import Run
 
-from app.web.dashboard import STATE_LABELS, pipeline
+from app.web.dashboard import STATE_LABELS, pipeline, previous_summary
 from app.web.deps import get_session, render
 from app.web.live import watch_url
 from app.web.routes.history import run_summaries
@@ -24,12 +26,25 @@ def pipeline_context(request: Request, session: Session) -> dict:
     return dict(stages=pipeline(session, run_id, running, moe_running, selfcite, refetch),
                 polling=running or moe_running or refetch is not None,
                 control=control,
-                control_run_id=run.id if run is not None else None, state_labels=STATE_LABELS)
+                control_run_id=run.id if run is not None else None, state_labels=STATE_LABELS,
+                previous=previous_summary(session))
 
 
 @router.get("/pipeline")
 def pipeline_partial(request: Request, session: Session = Depends(get_session)):
     return render(request, "_pipeline.html", **pipeline_context(request, session))
+
+
+@router.post("/imports/restore")
+def restore_imports(session: Session = Depends(get_session)):
+    restore_previous_imports(session)
+    return RedirectResponse("/", status_code=303)
+
+
+@router.post("/imports/dismiss")
+def dismiss_imports(session: Session = Depends(get_session)):
+    dismiss_previous_imports(session)
+    return RedirectResponse("/", status_code=303)
 
 
 @router.get("/")
