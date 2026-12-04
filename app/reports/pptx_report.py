@@ -39,6 +39,10 @@ from app.funding.service import count_text, funding_table, funding_warnings, mon
 from app.mapping.parser import NCU_SHEET, is_ncu
 from app.mapping.service import units_of
 from app.metrics.indicators import BY_ID, importance_note
+from app.reports.deck_layout import (AI_NOTE_H, BOTTOM, COL_BODY_H, COL_BODY_Y, COL_HEAD_H, COL_HEAD_Y, CONTENT_W,
+                                     FOOTER_H, FOOTER_RULE_Y, FOOTER_Y, GAP, HALF_W, KICKER_H, KICKER_Y, LABEL_H,
+                                     LABEL_Y, LEFT_X, MARGIN, NOTE_H, NOTE_Y, RIGHT_X, RULE_H, RULE_Y, SLIDE_H,
+                                     SLIDE_W, SUB_H, SUB_Y, SUMMARY_Y, TABLE_Y, TITLE_H, TITLE_Y)
 from app.reports.emphasis import emphasis, plain, strip_bullet
 from app.reports.report_text import INDICATOR_KEYS, ReportText, report_values
 from app.reports.provenance import Explainer
@@ -59,24 +63,6 @@ LIGHT = RGBColor(0xF2, 0xF2, 0xF2)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 RED = RGBColor(0xFF, 0x00, 0x00)
 
-# 版面格線（16:9，12192000 x 6858000 EMU）：由上而下各區塊不重疊
-SLIDE_W, SLIDE_H = 12192000, 6858000
-MARGIN, GAP = 380000, 300000
-CONTENT_W = SLIDE_W - 2 * MARGIN
-HALF_W = (CONTENT_W - GAP) // 2
-LEFT_X, RIGHT_X = MARGIN, MARGIN + HALF_W + GAP
-KICKER_Y, KICKER_H = 200000, 280000          # 章節標籤
-TITLE_Y, TITLE_H = 500000, 530000            # 頁面標題
-RULE_Y, RULE_H = 1060000, 25400              # 標題下細線
-SUB_Y, SUB_H = 1110000, 300000               # 副標（指標重要性）
-LABEL_Y, LABEL_H = 1460000, 330000           # 「對標學校比較」等表格名稱
-TABLE_Y = 1830000                            # 左右兩表
-SUMMARY_Y = 1460000                          # 單一大表（排名總表、計畫經費）
-NOTE_Y, NOTE_H = 5540000, 830000             # 底部：計算方式＋資料註腳
-BOTTOM = NOTE_Y - 70000                      # 表格不可超過
-FOOTER_RULE_Y = 6420000
-FOOTER_Y, FOOTER_H = 6450000, 260000
-
 # 表格自動排版：由大到小試字級，直到欄寬放得下、總高度不超出版面
 FONT_SIZES = (20, 18, 16, 14, 12, 11, 10, 9)
 DEFAULT_MAX_SIZE = 16            # 一般表格最大 16pt；欄位少的表格（計畫經費）可指定到 20pt
@@ -93,11 +79,7 @@ SUMMARY_MAX_PT, SUMMARY_MIN_PT = 24, 16       # AI 總結要點：簡報給主�
 HEAD_GAP, SECTION_GAP = 40000, 160000        # 文字頁：小標與內文、區塊之間的間距
 # 兩欄頁（研發處簡報的「現況／挑戰」版面）：左欄黃、右欄藍，□ 條列，重點紅字，底部 AI 註記
 YELLOW = RGBColor(0xF5, 0xB8, 0x00)
-COL_HEAD_Y, COL_HEAD_H = SUB_Y + 60000, 460000
-COL_BODY_Y = COL_HEAD_Y + COL_HEAD_H + 120000
 AI_NOTE = "※本頁由 AI 依系統數據統整"
-AI_NOTE_H = 280000
-COL_BODY_H = FOOTER_RULE_Y - 60000 - AI_NOTE_H - COL_BODY_Y
 COL_MAX_PT, COL_MIN_PT = 20, 14
 PARA_GAP = 0.45                  # 兩點之間的空白（字級倍數）
 

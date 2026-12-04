@@ -27,6 +27,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "ai_effort": "medium",                # 思考程度（output_config.effort）
     "ai_tone_prompt": DEFAULT_TONE,       # AI 摘要的語氣提示
     "report_text": {},                    # 簡報目錄名稱與備註的修改（只存與預設不同的欄位）
+    "deck_layout": {},                    # 簡報版面：使用者拖拉過的框與字級倍率（app/reports/deck_layout.py）
+    "deck_layout_presets": {},            # 存成有名字的版面：{名稱: deck_layout}
+    "deck_layout_preset": "",             # 目前版面最後一次套用或儲存的版型名稱
     "recompute_results": False,           # 計算公式改變後由 migration 設為 True，啟動時重算所有舊分析
     "report_trends": False,               # 系所簡報加入「逐年趨勢」章（主管偏好表格，預設不加）
     "offer_previous_imports": False,      # 首頁詢問是否帶入上次的匯入資料（每次啟動重新詢問，帶入或略過後不再問）
