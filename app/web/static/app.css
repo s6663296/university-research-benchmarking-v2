@@ -416,6 +416,10 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .ai-chip { margin-left: .35rem; padding: 0 .3rem; border-radius: 3px; font-size: 11px; line-height: 1.5; background: var(--primary-soft); color: var(--primary); }
 .ai-charts > .ai-actions { margin: 0 0 1rem; }
 .ai-chart { margin: 0 0 1.2rem; }
+.chart-style { display: flex; align-items: center; gap: .8rem; margin-left: auto; }
+.chart-style label { display: inline-flex; align-items: center; gap: .25rem; cursor: pointer; }
+.ai-charts[data-chart-style="line"] .ai-chart[data-style="bar"],
+.ai-charts[data-chart-style="bar"] .ai-chart[data-style="line"] { display: none; }
 .ai-chart svg { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 4px; }
 .ai-chart figcaption { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .4rem; font-size: .9rem; }
 .ai-chart-fields { border: 1px solid var(--line); border-radius: 4px; margin: 0 0 .8rem; padding: .6rem .8rem; }

@@ -129,7 +129,7 @@
 
     {% else %}
     {% set ch = c.charts %}
-    <section class="ai-charts" id="ai-charts">
+    <section class="ai-charts" id="ai-charts" data-chart-style="line">
       <p class="muted small">仿研發處過往簡報：逐年趨勢圖與兩期比較（需選前期），附 AI 寫的圖表說明與紅框重點。圖片可下載成 PNG，不會放進系所簡報。</p>
       {% if ch.stale %}<div class="notice">資料已更新，圖表說明可能過時（圖表本身是最新資料）</div>{% endif %}
       <div class="ai-actions">
@@ -140,6 +140,31 @@
         <form method="post" action="/runs/{{ run.id }}/ai/charts/generate/{{ c.key | urlencode }}" class="ai-generate">
           <button type="submit" class="{{ 'secondary' if ch.row and not ch.stale }}"{% if ai_polling %} disabled{% endif %}>{{ "重新產生圖表分析" if ch.row else "產生圖表分析" }}</button>
         </form>
+        {% if ch.slides %}
+        <div class="chart-style" role="radiogroup" aria-label="逐年趨勢圖">
+          <span class="muted small">逐年趨勢圖</span>
+          {% for key, label in ch.styles.items() %}
+          <label><input type="radio" name="chart-style" value="{{ key }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+        </div>
+        <script>
+          // 折線圖／長條圖：兩種都已畫好，只切換顯示；選擇記在瀏覽器，儲存或重新產生後仍保留
+          (() => {
+            const box = document.getElementById("ai-charts");
+            const pick = v => {
+              box.dataset.chartStyle = v;
+              box.querySelectorAll("input[name=chart-style]").forEach(r => { r.checked = r.value === v; });
+            };
+            const saved = localStorage.getItem("aiChartStyle");
+            if (saved && box.querySelector(`input[name=chart-style][value="${saved}"]`)) pick(saved);
+            box.addEventListener("change", e => {
+              if (e.target.name !== "chart-style") return;
+              localStorage.setItem("aiChartStyle", e.target.value);
+              pick(e.target.value);
+            });
+          })();
+        </script>
+        {% endif %}
       </div>
       {% if ch.row %}
       <form method="post" action="/runs/{{ run.id }}/ai/charts/{{ ch.row.id }}" id="ai-chart-edit" class="ai-edit" hidden>
@@ -165,7 +190,7 @@
       </form>
       {% endif %}
       {% for s in ch.slides %}
-      <figure class="ai-chart">
+      <figure class="ai-chart"{% if s.style %} data-style="{{ s.style }}"{% endif %}>
         {{ s.svg }}
         <figcaption><span>{{ s.title }}</span>
           <button type="button" class="secondary" data-png="{{ s.filename }}">下載圖片</button></figcaption>

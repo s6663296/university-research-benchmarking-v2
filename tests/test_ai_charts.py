@@ -1,6 +1,7 @@
 """AI 圖表分析：送給模型的資料、儲存、過時判斷、圖片內容，以及跟 AI 總結／系所簡報互不影響。"""
 
 import json
+import re
 from decimal import Decimal
 
 import pytest
@@ -171,3 +172,19 @@ async def test_job_generates_charts_for_every_dept(session, session_factory, don
     assert state.finished and state.total == len(depts) and not state.errors
     session.expire_all()
     assert {r.key for r in session.scalars(select(AiChartNote))} == set(depts)
+
+
+async def test_trend_slides_can_be_drawn_as_bars(session, done_run):
+    row = charts.generate(session, done_run, DEPT, FakeWriter(), DEFAULT_TONE, "m")
+    data = charts.chart_data(session, done_run, DEPT)
+    notes = charts.notes_of(row)
+    lines = slides(data, notes)
+    both = slides(data, notes, ("line", "bar"))
+    assert len(both) == 2 * len(lines)                  # 沒有前期：每組指標各一張折線圖與長條圖
+    line, bar = both[0], both[1]
+    assert (line.style, bar.style) == ("line", "bar") and bar.title == line.title
+    assert bar.filename.endswith("逐年趨勢長條圖.png") and bar.filename != line.filename
+    assert "<polyline" in line.svg and "<polyline" not in bar.svg
+    assert "<rect" in bar.svg and "total紅框重點" in bar.svg
+    ids = re.findall(r'linearGradient id="([^"]+)"', "".join(str(s.svg) for s in both))
+    assert len(ids) == len(set(ids))                    # 同頁多張圖的漸層 id 不重複

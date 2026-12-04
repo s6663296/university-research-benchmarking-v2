@@ -17,7 +17,7 @@ from app.funding.service import run_colleges
 from app.reports.college_report import CollegeReportBuilder, build_college_report, college_report_filename
 from app.reports.exports import export_path, record_export
 from app.reports.slide_preview import deck_preview
-from app.web.chart_slides import slides as chart_slides
+from app.web.chart_slides import STYLES as CHART_STYLES, slides as chart_slides
 from app.web.deps import get_session, render
 from app.web.routes.runs import PPTX_TYPE, _done_run, get_run
 
@@ -89,7 +89,8 @@ def charts_context(session: Session, run: Run, dept: str) -> dict:
         return dict(row=None, slides=[], stale=False)
     data = ai_charts.chart_data(session, run, dept)
     notes = ai_charts.notes_of(row)
-    return dict(row=row, notes=notes, slides=chart_slides(data, notes), stale=not ai_charts.is_fresh(session, row, data),
+    # 逐年趨勢的折線圖與長條圖都畫好，由頁面上的切換決定顯示哪一種（不必重新載入）
+    return dict(row=row, notes=notes, slides=chart_slides(data, notes, tuple(CHART_STYLES)), styles=CHART_STYLES, stale=not ai_charts.is_fresh(session, row, data),
                 label=ai_charts.label, has_period=data.table is not None)
 
 
