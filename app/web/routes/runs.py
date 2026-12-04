@@ -512,14 +512,20 @@ def download_pptx(request: Request, run_id: int, ncu_dept: str, session: Session
     return FileResponse(path, media_type=PPTX_TYPE, filename=name)
 
 
-@router.get("/runs/{run_id}/preview/dept/{ncu_dept}")
-def preview_pptx(request: Request, run_id: int, ncu_dept: str, session: Session = Depends(get_session)):
-    """下載頁右側的簡報預覽：與下載的簡報同一份內容，不存檔。"""
+def dept_builder(session: Session, run_id: int, ncu_dept: str) -> ReportBuilder:
+    """組好的系所簡報（預覽與版面編輯用，與下載同一份內容）。"""
     run = _done_run(session, run_id)
     if ncu_dept not in RunConfig.from_json(run.scope_json).ncu_depts:
         raise HTTPException(404, "這次分析沒有這個系所")
-    prs = ReportBuilder(session, run_id, ncu_dept, _ai_text(session, run, "dept", ncu_dept)).compose()
-    return render(request, "_deck_preview.html", slides=deck_preview(prs))
+    builder = ReportBuilder(session, run_id, ncu_dept, _ai_text(session, run, "dept", ncu_dept))
+    builder.compose()
+    return builder
+
+
+@router.get("/runs/{run_id}/preview/dept/{ncu_dept}")
+def preview_pptx(request: Request, run_id: int, ncu_dept: str, session: Session = Depends(get_session)):
+    """下載頁右側的簡報預覽：與下載的簡報同一份內容，不存檔。"""
+    return render(request, "_deck_preview.html", slides=deck_preview(dept_builder(session, run_id, ncu_dept).prs))
 
 
 @router.get("/runs/{run_id}/xlsx")

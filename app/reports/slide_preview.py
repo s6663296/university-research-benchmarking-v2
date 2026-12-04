@@ -213,10 +213,13 @@ def _chart(u: _Units, shape) -> dict:
                 lines=lines, legend=legend)
 
 
-def deck_preview(prs: Deck) -> list[Slide]:
+def deck_preview(prs: Deck, only: int | None = None) -> list[Slide]:
+    """全部投影片的預覽；給 only 時只轉換那一張（編輯版面時一次只看一頁）。"""
     u = _Units(prs.slide_width)
     slides = []
-    for slide in prs.slides:
+    for i, slide in enumerate(prs.slides):
+        if only is not None and i != only:
+            continue
         background = "#ffffff"
         if not slide.follow_master_background:
             background = _fill(slide.background.fill) or background
