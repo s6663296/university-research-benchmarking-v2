@@ -1,11 +1,12 @@
 """AI 圖表分析的圖片（網頁 AI 總結分頁）：仿研發處過往簡報第 2、4、5、6 頁，每張 16:9。
 
 伺服器端產生 SVG（系統在校內離線使用，不載入外部套件），瀏覽器再轉成 PNG 下載。
-- 逐年趨勢：一張放兩個指標，每個指標上方「圖表說明」、中間線圖、下方紅框重點（第 2、4 頁）
+- 逐年趨勢：一張放兩個指標，每個指標上方「圖表說明」、中間線圖或長條圖、下方紅框重點（第 2、4 頁）
 - 兩期比較表：各校兩期數值與漲跌幅 ▲▼，本系所整列標黃，下方圖表說明（第 5、6 頁上半）
 - 兩期泡泡圖：x = FWCI、y = 論文數、泡泡大小 = 被引次數，兩期各一張，下方紅框重點（第 5、6 頁下半）
 """
 
+import itertools
 import math
 from dataclasses import dataclass
 from decimal import Decimal
@@ -29,6 +30,10 @@ BOLD = ' font-weight="bold"'
 LABEL_GAP = 15                      # 線尾校名的最小行距
 
 Line = list[tuple[str, bool]]        # 一行：(文字, 是否紅字) 片段
+_GRAD_IDS = itertools.count(1)       # 頁首漸層的 id：同一頁有多張圖（含隱藏的另一種畫法）時不可重複
+
+
+STYLES = {"line": "折線圖", "bar": "長條圖"}     # 逐年趨勢圖的畫法
 
 
 @dataclass
@@ -36,6 +41,7 @@ class Slide:
     title: str
     filename: str
     svg: Markup
+    style: str | None = None        # 逐年趨勢圖是 line／bar，其他頁不分畫法
 
 
 # ---- 文字 ----
@@ -121,13 +127,14 @@ def _frame(title: str, body: list[str], foot: str = "") -> Markup:
     """頁首金色標題列＋內容＋頁底 AI 註記（同過往簡報的頁首）。"""
     size = fit(title, W - 80 - 170, 38, 22)
     note = AI_NOTE + (f"　{foot}" if foot else "")
+    grad = f"head{next(_GRAD_IDS)}"
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" class="ai-chart-svg" viewBox="0 0 {W} {H}" width="{W}" '
         f'height="{H}" font-family="{FONT}" role="img" aria-label="{escape(title)}">',
-        '<defs><linearGradient id="head" x1="0" x2="1" y1="0" y2="0">'
+        f'<defs><linearGradient id="{grad}" x1="0" x2="1" y1="0" y2="0">'
         '<stop offset="0" stop-color="#f3c14d"/><stop offset="1" stop-color="#fdebb3"/></linearGradient></defs>',
         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-        f'<rect width="{W}" height="{HEAD_H}" fill="url(#head)"/>',
+        f'<rect width="{W}" height="{HEAD_H}" fill="url(#{grad})"/>',
         _text(40, HEAD_H / 2 + size * 0.36, title, size, BROWN, bold=True),
         f'<path d="M{W - 170},0 H{W} V34 H{W - 158} Z" fill="#c55a11"/>',
         _text(W - 82, 24, "論文成果分析", 17, "#ffffff", "middle", True),
@@ -201,23 +208,17 @@ def nice_max(v: float) -> float:
     return 10 * mag
 
 
-def _line_chart(chart: TrendChart, x: float, y: float, w: float, h: float) -> list[str]:
-    """一校一條線（本系所紅色加粗），線尾標校名（同過往簡報，不另放圖例）。"""
+def _y_axis(chart: TrendChart, x: float, y: float, w: float, h: float, label_w: float):
+    """線圖與長條圖共用的座標：y 軸刻度、格線；回傳 (SVG 片段, 繪圖區 (左, 寬, 上, 高), py)。"""
     ind = chart.indicator
-    series = [(s, c) for s, c in zip(chart.series, series_colors(chart)) if any(v is not None for v in s.values.values())]
-    values = [float(v) for s, _ in series for v in s.values.values() if v is not None]
+    values = [float(v) for s in chart.series for v in s.values.values() if v is not None]
     vmax = max(values, default=0)
     if ind.aggregate != "mean" and vmax <= 40:     # 篇數少時刻度要是整數（4 格，每格整數篇）
         top = float(max(4, math.ceil(vmax / 4) * 4))
     else:
         top = nice_max(vmax)
-    years = chart.years
-    label_w = max((text_width(s.label, 13) for s, _ in series), default=40) + 12
     pl, pr, pt, pb = 50, min(label_w, 150), 8, 26
     pw, ph = w - pl - pr, h - pt - pb
-
-    def px(i: int) -> float:
-        return x + pl + (pw * i / (len(years) - 1) if len(years) > 1 else pw / 2)
 
     def py(v: float) -> float:
         return y + pt + ph * (1 - v / top)
@@ -229,6 +230,25 @@ def _line_chart(chart: TrendChart, x: float, y: float, w: float, h: float) -> li
         parts.append(f'<line x1="{x + pl:.1f}" x2="{x + pl + pw:.1f}" y1="{py(v):.1f}" y2="{py(v):.1f}" '
                      f'stroke="#d9d9d9" stroke-width="1"/>')
         parts.append(_text(x + pl - 6, py(v) + 4, label, 12, GRAY, "end"))
+    return parts, (x + pl, pw, y + pt, ph), py
+
+
+def _drawn(chart: TrendChart) -> list[tuple]:
+    """有數值的校系與顏色（本系所紅色）。"""
+    return [(s, c) for s, c in zip(chart.series, series_colors(chart)) if any(v is not None for v in s.values.values())]
+
+
+def _line_chart(chart: TrendChart, x: float, y: float, w: float, h: float) -> list[str]:
+    """一校一條線（本系所紅色加粗），線尾標校名（同過往簡報，不另放圖例）。"""
+    ind = chart.indicator
+    series = _drawn(chart)
+    years = chart.years
+    label_w = max((text_width(s.label, 13) for s, _ in series), default=40) + 12
+    parts, (left, pw, top_y, ph), py = _y_axis(chart, x, y, w, h, label_w)
+
+    def px(i: int) -> float:
+        return left + (pw * i / (len(years) - 1) if len(years) > 1 else pw / 2)
+
     for i, yr in enumerate(years):
         parts.append(_text(px(i), y + h - 6, str(yr), 12, GRAY, "middle"))
     ends = []
@@ -256,11 +276,45 @@ def _line_chart(chart: TrendChart, x: float, y: float, w: float, h: float) -> li
     for k in range(1, len(ends)):
         ends[k][0] = max(ends[k][0], ends[k - 1][0] + LABEL_GAP)
     if ends:                                    # 超出圖底時由下往上推回，只動擠在一起的那幾個
-        ends[-1][0] = min(ends[-1][0], y + pt + ph)
+        ends[-1][0] = min(ends[-1][0], top_y + ph)
         for k in range(len(ends) - 2, -1, -1):
             ends[k][0] = min(ends[k][0], ends[k + 1][0] - LABEL_GAP)
     for ly, s, color, lx in ends:
-        parts.append(f'<text x="{x + pl + pw + 6:.1f}" y="{ly + 4:.1f}" font-size="13" fill="{color}"'
+        parts.append(f'<text x="{left + pw + 6:.1f}" y="{ly + 4:.1f}" font-size="13" fill="{color}"'
+                     f'{BOLD if s.is_ncu else ""}>{escape(s.label)}</text>')
+    return parts
+
+
+def _bar_chart(chart: TrendChart, x: float, y: float, w: float, h: float) -> list[str]:
+    """每年一組長條、一校一根（本系所紅色、加深框線），右側圖例依長條順序列出校名。"""
+    ind = chart.indicator
+    series = _drawn(chart)
+    years = chart.years
+    label_w = max((text_width(s.label, 13) for s, _ in series), default=40) + 26
+    parts, (left, pw, top_y, ph), py = _y_axis(chart, x, y, w, h, label_w)
+    slot = pw / max(len(years), 1)
+    group = slot * 0.8
+    bar = group / max(len(series), 1)
+    base = py(0)
+    for i, yr in enumerate(years):
+        gx = left + slot * i + (slot - group) / 2
+        parts.append(_text(left + slot * (i + 0.5), y + h - 6, str(yr), 12, GRAY, "middle"))
+        for k, (s, color) in enumerate(series):
+            v = s.values[yr]
+            if v is None:
+                continue
+            top = py(float(v))
+            tip = f"{s.label} {yr}：{fmt_trend(Decimal(str(float(v))), ind)}"
+            stroke = f' stroke="{DARK}" stroke-width="1.2"' if s.is_ncu else ""
+            parts.append(f'<rect x="{gx + bar * k + 0.5:.1f}" y="{top:.1f}" width="{max(bar - 1, 1):.1f}" '
+                         f'height="{max(base - top, 0):.1f}" fill="{color}"{stroke}><title>{escape(tip)}</title></rect>')
+    parts.append(f'<line x1="{left:.1f}" x2="{left + pw:.1f}" y1="{base:.1f}" y2="{base:.1f}" stroke="{GRAY}"/>')
+    # 圖例：色塊＋校名，由上往下排；放不下時縮小行距
+    gap = min(20.0, ph / max(len(series), 1))
+    for k, (s, color) in enumerate(series):
+        ly = top_y + gap * k + gap / 2
+        parts.append(f'<rect x="{left + pw + 8:.1f}" y="{ly - 5:.1f}" width="10" height="10" fill="{color}"/>')
+        parts.append(f'<text x="{left + pw + 22:.1f}" y="{ly + 4:.1f}" font-size="13" fill="{color}"'
                      f'{BOLD if s.is_ncu else ""}>{escape(s.label)}</text>')
     return parts
 
@@ -272,8 +326,10 @@ def _poly(seg, px, py, color: str, width: float) -> str:
 
 # ---- 各頁 ----
 
-def trend_slide(dept: str, period: str, charts: list[TrendChart], notes: dict[str, dict]) -> Slide:
-    """逐年趨勢：左右各一個指標（同過往簡報第 4 頁）。"""
+def trend_slide(dept: str, period: str, charts: list[TrendChart], notes: dict[str, dict],
+                style: str = "line") -> Slide:
+    """逐年趨勢：左右各一個指標（同過往簡報第 4 頁）；style 為 line（折線圖）或 bar（長條圖）。"""
+    draw = _bar_chart if style == "bar" else _line_chart
     names = "與".join(c.indicator.label for c in charts)
     title = f"{period} {dept}逐年趨勢：{'、'.join(c.indicator.label for c in charts)}"
     body = []
@@ -291,10 +347,11 @@ def trend_slide(dept: str, period: str, charts: list[TrendChart], notes: dict[st
             parts, y = _notes(x, y, half, note["notes"], size, size * 1.4)
             body += parts
         chart_bottom = box_top - 10 if box_top < BOTTOM else BOTTOM
-        body += _line_chart(chart, x, y + 6, half, chart_bottom - y - 6)
+        body += draw(chart, x, y + 6, half, chart_bottom - y - 6)
     recent = any(c.indicator_id in CITATION_BASED for c in charts)
     foot = f"註：{RECENT_NOTE}" if recent else ""
-    return Slide(title, f"{dept}_{names}逐年趨勢.png", _frame(title, body, foot))
+    suffix = "長條圖" if style == "bar" else ""
+    return Slide(title, f"{dept}_{names}逐年趨勢{suffix}.png", _frame(title, body, foot), style)
 
 
 def _arrow(a: Decimal | None, b: Decimal | None) -> tuple[str, str]:
@@ -443,15 +500,16 @@ def bubble_slide(dept: str, t: PeriodTable, highlights: list[str]) -> Slide:
     return Slide(title, f"{dept}_兩期泡泡圖.png", _frame(title, body, foot))
 
 
-def slides(data: ChartData, notes: dict) -> list[Slide]:
-    """依 AI 圖表分析的內容產生各頁圖片：逐年趨勢兩兩一張；有前期時再加兩期比較表與泡泡圖。"""
+def slides(data: ChartData, notes: dict, styles: tuple[str, ...] = ("line",)) -> list[Slide]:
+    """依 AI 圖表分析的內容產生各頁圖片：逐年趨勢兩兩一張（styles 裡的每種畫法各一張）；
+    有前期時再加兩期比較表與泡泡圖。"""
     by_ind = {c.indicator_id: c for c in data.charts}
     chart_notes = {c["indicator"]: c for c in notes.get("charts") or []}
     out = []
     for pair in PAIRS:
         charts = [by_ind[i] for i in pair if i in by_ind]
         if charts:
-            out.append(trend_slide(data.dept, data.period, charts, chart_notes))
+            out += [trend_slide(data.dept, data.period, charts, chart_notes, style) for style in styles]
     period = notes.get("period") or {}
     if data.table and data.table.rows:
         out.append(table_slide(data.dept, data.table, period.get("notes") or []))
