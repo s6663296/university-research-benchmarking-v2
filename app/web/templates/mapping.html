@@ -53,17 +53,12 @@
 
 {% if affiliations %}
 <section class="card">
-  <h2>Scopus 機構代碼</h2>
-  <p class="muted">校名互相包含的學校（如台大與台科大）用機構代碼區分論文。開始分析時會自動查詢。</p>
+  <h2>指定 Scopus 機構代碼</h2>
   <div class="table-scroll" role="region" aria-label="表格" tabindex="0">
   <table>
-    <tr><th>學校</th><th>機構代碼</th><th>Scopus 機構名稱</th><th>來源</th><th>修改</th></tr>
     {% for name, row in affiliations %}
     <tr>
       <td>{{ name }}</td>
-      <td class="num {% if not (row and row.af_id) %}warning{% endif %}">{{ row.af_id if row and row.af_id else "待查" }}</td>
-      <td>{{ row.af_name or "" if row else "" }}</td>
-      <td>{{ ("人工" if row.matched_by == "manual" else "自動") if row and row.af_id else "" }}</td>
       <td>
         <form method="post" action="/mapping/affiliation">
           <input type="hidden" name="school_en" value="{{ name }}">

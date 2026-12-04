@@ -12,7 +12,8 @@ from app.runs.scope import RunConfig
 from app.runs.service import create_run
 from app.teachers.moe import import_moe
 from app.teachers.service import auto_link
-from tests.elsevier_fixtures import ABSTRACT_URL, CITATION_OVERVIEW_URL, SCIVAL_URL, SCOPUS_URL, abstract_full, ids67, scival_handler
+from tests.elsevier_fixtures import (ABSTRACT_URL, AFFIL_URL, CITATION_OVERVIEW_URL, SCIVAL_URL, SCOPUS_URL, abstract_full,
+                                     affiliation_handler, ids67, scival_handler)
 from tests.mapping_builder import sample_mapping
 from tests.moe_builder import sample_moe
 
@@ -107,6 +108,7 @@ class FakeElsevier:
         respx_mock.get(url__regex=ABSTRACT_URL).mock(side_effect=self.abstract)
         respx_mock.get(url__regex=CITATION_OVERVIEW_URL).mock(side_effect=self.citation_overview)
         respx_mock.get(url__regex=SCIVAL_URL).mock(side_effect=scival_handler)
+        respx_mock.get(url__regex=AFFIL_URL).mock(side_effect=affiliation_handler)
 
 
 def fake_client() -> ElsevierClient:

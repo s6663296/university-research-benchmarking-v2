@@ -15,7 +15,7 @@ from app.elsevier.affiliation import name_key
 from app.elsevier.cache import ApiCache
 from app.elsevier.client import ElsevierClient
 from app.elsevier.inset_selfcite import ABSTRACT_PATH, PERMANENT_DAYS, as_list
-from app.elsevier.scopus import NEAR, ScopusDoc, _clean, _dept_terms, _split, search_docs
+from app.elsevier.scopus import NEAR, ExtraOthers, ScopusDoc, _clean, _dept_terms, _split, extra_of, search_docs
 from app.textnorm import split_names
 
 
@@ -62,17 +62,26 @@ class MultiOverlap:
         return any(p.matches(affiliations) for p in self.parts)
 
 
-def _part(name: str, cleaned: list[str]) -> Overlap:
+def _shortest(names: Iterable[str]) -> tuple[str, ...]:
+    """去掉名稱包含另一個名稱的（台大醫院新竹分院 ⊃ 台大醫院）：片語比對時短的已涵蓋長的。"""
+    keys = {name_key(n): n for n in names}
+    return tuple(n for k, n in keys.items() if not any(o != k and o in k for o in keys))
+
+
+def _part(name: str, cleaned: list[str], extra: ExtraOthers | None) -> Overlap:
     dept, school = _split(_clean(name), cleaned)
     if school is None:
         return Overlap(dept, None, ())
     own = name_key(school)
-    return Overlap(dept, school, tuple(o for o in cleaned if name_key(o) != own and own in name_key(o)))
+    others = [o for o in cleaned if name_key(o) != own and own in name_key(o)]
+    others += [_clean(n) for n, _ in extra_of(extra, school) if own in name_key(n)]
+    return Overlap(dept, school, _shortest(others))
 
 
-def overlap_of(dept_en: str, schools: Iterable[str]) -> Overlap | MultiOverlap | None:
+def overlap_of(dept_en: str, schools: Iterable[str], extra: ExtraOthers | None = None) -> Overlap | MultiOverlap | None:
+    """extra：mapping 以外、名稱也包含本校校名的他機構（見 scopus.build_query）。"""
     cleaned = [_clean(s) for s in schools]
-    parts = [_part(name, cleaned) for name in split_names(dept_en) if name]
+    parts = [_part(name, cleaned, extra) for name in split_names(dept_en) if name]
     if not any(p.others for p in parts):
         return None
     return parts[0] if len(parts) == 1 else MultiOverlap(tuple(parts))

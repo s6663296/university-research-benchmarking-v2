@@ -36,7 +36,8 @@ def _plan(session: Session, cfg: RunConfig, today: date | None):
         errors.append(str(e))
     units: list[Unit] = []
     schools: list[str] = []
-    af_ids: dict[str, str] = {}
+    af_ids: dict[str, tuple[str, ...]] = {}
+    extra: dict[str, list[tuple[str, str]]] = {}
     if version is not None:
         all_units = {u.id: u for u in units_of(session, version.id)}
         schools = school_names(u.dept_en for u in all_units.values())
@@ -44,12 +45,14 @@ def _plan(session: Session, cfg: RunConfig, today: date | None):
         units = [all_units[i] for i in ids if i in all_units]
         if not units:
             errors.append(f"沒有任何可分析的單位，請確認已選擇系所，且 mapping 的「{NCU_SHEET}」分頁有這些系所的英文名稱")
-        af_ids = affiliation.af_ids(session, overlapping_schools(schools))
-        if any(MISSING_AF_ID in build_query(u.dept_en, cfg.year_from, cfg.year_to, schools, af_ids) for u in units):
-            missing = [s for s in overlapping_schools(schools) if s not in af_ids]
+        af_ids, extra = affiliation.query_scope(session, schools)
+        if any(MISSING_AF_ID in build_query(u.dept_en, cfg.year_from, cfg.year_to, schools, af_ids, extra)
+               for u in units):
+            needed = set(overlapping_schools(schools)) | set(extra)
+            missing = [s for s in schools if s in needed and s not in af_ids]
             errors.append(f"尚未取得 {'、'.join(missing)} 的 Scopus 機構代碼（用來區分名稱相近的學校），"
                           "請到「對標學校資料表」頁指定")
-    return version, imp, units, (schools, af_ids), errors
+    return version, imp, units, (schools, af_ids, extra), errors
 
 
 def _teacher(session: Session, imp, cfg: RunConfig, unit: Unit) -> TeacherCount:
@@ -66,7 +69,7 @@ def create_run(session: Session, cfg: RunConfig, today: date | None = None) -> R
               scope_json=cfg.to_json(), mapping_version_id=version.id, teacher_import_id=imp.id,
               academic_year=cfg.academic_year, teacher_column=cfg.teacher_column,
               self_citation_strategy=usable_strategy_id(get_setting(session, "self_citation_strategy")), status="pending",
-              notes_json="{}")
+              notes_json="{}", extra_others_json=json.dumps(schools[2], ensure_ascii=False))
     session.add(run)
     session.flush()
     for u in units:
@@ -85,9 +88,17 @@ def create_run(session: Session, cfg: RunConfig, today: date | None = None) -> R
 
 
 
-def schools_needing_af_id(session: Session) -> list[str]:
-    """目前 mapping 中校名互相包含、需要 Scopus 機構代碼的學校。"""
+def mapping_schools(session: Session) -> list[str]:
+    """目前 mapping 中的英文校名：開始分析前都要查過 Scopus 機構代碼與名稱相近的機構。"""
     version = latest_version(session)
     if version is None:
         return []
-    return overlapping_schools(school_names(u.dept_en for u in units_of(session, version.id)))
+    return school_names(u.dept_en for u in units_of(session, version.id))
+
+
+def schools_needing_af_id(session: Session) -> list[str]:
+    """需要人工指定機構代碼的學校：查詢要用到本校代碼（有名稱相近的他機構），但自動與 Claude 都判斷不了。"""
+    schools = mapping_schools(session)
+    af_ids, extra = affiliation.query_scope(session, schools)
+    needed = set(overlapping_schools(schools)) | set(extra)
+    return [s for s in schools if s in needed and s not in af_ids]

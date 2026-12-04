@@ -103,3 +103,116 @@ def test_run_blocked_until_overlapping_schools_have_codes(session):
                if session.get(Unit, ru.unit_id).school == "台大")
     assert ntu.query.endswith(" AND NOT (AF-ID(60027709) AND NOT AF-ID(60005429))")
     assert session.get(SchoolAffiliation, name_key(NTU)).matched_by == "manual"
+
+
+@pytest.mark.parametrize("name, kind", [
+    ("National Taiwan University of Science and Technology", "other"),   # 名稱相近的他校
+    ("National Taiwan University of Arts", "other"),
+    ("National Taiwan University Hospital", "other"),                    # 醫院一律視為他機構
+    ("Department of Pediatrics, National Taiwan University Hospital", "other"),
+    ("National Taiwan University Hospital Hsin-Chu Branch", "other"),
+    ("College of Engineering, National Taiwan University", "self"),     # 本校學院、研究所
+    ("National Taiwan University College of Medicine", "self"),
+    ("National Taiwan University Press Ltd", None),                       # 判斷不了：交給 Claude
+])
+def test_rule_kind(name, kind):
+    assert affiliation.rule_kind(NTU, name) == kind
+
+
+def test_rule_kind_for_a_hospital_school_keeps_its_own_departments():
+    # mapping 中的成大醫院本身就是醫院：它底下的科別是本機構
+    assert affiliation.rule_kind("National Cheng Kung University Hospital",
+                                 "Department of Surgery, National Cheng Kung University Hospital") == "self"
+
+
+NTU_MORE = NTU_RESULTS + [entry(60000001, "National Taiwan University Press Ltd", 50)]
+
+
+async def test_resolve_classifies_related_institutions_with_rules(session, respx_mock):
+    respx_mock.get(url__regex=AFFIL_URL).mock(return_value=httpx.Response(200, json={"search-results": {
+        "entry": NTU_MORE}}))
+    client = ElsevierClient("k", backoff_base=0, rate_per_sec=1000)
+    await affiliation.resolve(session, client, [NTU])
+    kinds = {r.name: (r.kind, r.by) for r in affiliation.related_of(affiliation.get(session, NTU))}
+    assert kinds == {"National Taiwan University Hospital": ("other", "rule"), NTUST: ("other", "rule"),
+                     "National Taiwan University College of Medicine": ("self", "rule"),
+                     "National Taiwan University Press Ltd": ("unknown", "none")}   # 沒有 Claude：不排除
+    ids, extra = affiliation.query_scope(session, [NTU, NTUST])
+    assert ids[NTU] == ("60005429", "60025370")
+    assert extra == {NTU: [("National Taiwan University Hospital", "60073385")]}   # 台科大在 mapping 中，另外處理
+
+
+async def test_resolve_asks_claude_only_for_unsure_candidates(session, respx_mock):
+    respx_mock.get(url__regex=AFFIL_URL).mock(return_value=httpx.Response(200, json={"search-results": {
+        "entry": NTU_MORE}}))
+    asked = []
+
+    def claude(school, cands):
+        asked.append([c.af_id for c in cands])
+        return {"60000001": "other", "99999999": "other"}   # 不在候選中的代碼忽略
+
+    await affiliation.resolve(session, ElsevierClient("k", backoff_base=0, rate_per_sec=1000), [NTU], claude)
+    assert asked == [["60000001"]]
+    related = {r.af_id: (r.kind, r.by) for r in affiliation.related_of(affiliation.get(session, NTU))}
+    assert related["60000001"] == ("other", "ai") and "99999999" not in related
+
+
+async def test_resolve_falls_back_to_rules_when_claude_fails(session, respx_mock):
+    respx_mock.get(url__regex=AFFIL_URL).mock(return_value=httpx.Response(200, json={"search-results": {
+        "entry": NTU_MORE}}))
+
+    def broken(school, cands):
+        raise RuntimeError("Claude API Key 無效")
+
+    client = ElsevierClient("k", backoff_base=0, rate_per_sec=1000)
+    assert await affiliation.resolve(session, client, [NTU], broken) == []
+    related = {r.af_id: r.kind for r in affiliation.related_of(affiliation.get(session, NTU))}
+    assert related["60000001"] == "unknown" and related["60073385"] == "other"
+
+
+async def test_resolve_lets_claude_pick_main_code_without_exact_name(session, respx_mock):
+    respx_mock.get(url__regex=AFFIL_URL).mock(return_value=httpx.Response(200, json={"search-results": {
+        "entry": NTU_RESULTS}}))
+    client = ElsevierClient("k", backoff_base=0, rate_per_sec=1000)
+    school = "Natl Taiwan University"     # mapping 的寫法與 Scopus 不同
+    assert await affiliation.resolve(session, client, [school], lambda s, c: {"60005429": "main"}) == []
+    row = affiliation.get(session, school)
+    assert (row.af_id, row.matched_by) == ("60005429", "ai")
+
+
+async def test_resolve_keeps_manual_code_but_fills_related(session, respx_mock):
+    respx_mock.get(url__regex=AFFIL_URL).mock(return_value=httpx.Response(200, json={"search-results": {
+        "entry": NTU_RESULTS}}))
+    affiliation.set_manual(session, NTU, "60005429")   # 升級前人工指定、還沒分類過
+    await affiliation.resolve(session, ElsevierClient("k", backoff_base=0, rate_per_sec=1000), [NTU])
+    row = affiliation.get(session, NTU)
+    assert (row.af_id, row.matched_by) == ("60005429", "manual")
+    assert "60073385" in {r.af_id for r in affiliation.related_of(row)}
+
+
+async def test_search_candidates_reads_every_page(respx_mock):
+    pages = {0: [entry(i, f"Institute {i}, {NTU}", 1) for i in range(50)], 50: [entry(99, NTU, 9)]}
+    route = respx_mock.get(url__regex=AFFIL_URL).mock(side_effect=lambda r: httpx.Response(200, json={
+        "search-results": {"opensearch:totalResults": "51", "entry": pages[int(r.url.params["start"])]}}))
+    cands = await affiliation.search_candidates(ElsevierClient("k", backoff_base=0, rate_per_sec=1000), NTU)
+    assert len(cands) == 51 and route.call_count == 2
+
+
+def test_claude_classify_sends_candidates_and_reads_kinds():
+    import json as _json
+
+    from app.ai.affiliations import classify
+    from app.ai.claude import ClaudeWriter
+    from tests.test_ai_service import fake_client, response
+    sent = {}
+
+    def create(**kw):
+        sent.update(kw)
+        return response(_json.dumps({"items": [{"af_id": "60000001", "kind": "other"}]}))
+
+    cands = [Candidate("60000001", "National Taiwan University Press Ltd", "Taipei", 50)]
+    writer = ClaudeWriter("key", "m", client=fake_client(create), effort="low")
+    assert classify(writer, NTU, cands) == {"60000001": "other"}
+    assert "National Taiwan University Press Ltd" in sent["messages"][0]["content"]
+    assert sent["output_config"]["format"]["schema"]["properties"]["items"]["items"]["properties"]["kind"]["enum"] == \
+        ["main", "self", "other", "unrelated"]

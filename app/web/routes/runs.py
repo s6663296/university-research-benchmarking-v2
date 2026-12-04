@@ -10,6 +10,8 @@ from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.affiliations import classify as classify_affiliations
+from app.ai.claude import ClaudeWriter
 from app.ai.service import SummaryDraft, fresh_text
 from app.db.models import Anomaly, Run, RunUnit, Unit
 from app.db.settings_store import get_setting, set_setting
@@ -31,7 +33,7 @@ from app.reports.trends import CITATION_BASED, RECENT_NOTE, TREND_INDICATORS, fm
 from app.runs.anomaly import KIND_LABELS, resolve_anomaly
 from app.runs.executor import FETCHING
 from app.runs.scope import COMPARISON_LABELS, RunConfig, default_period
-from app.runs.service import create_run, schools_needing_af_id
+from app.runs.service import create_run, mapping_schools
 from app.teachers.moe import import_years, latest_import
 from app.web.deps import get_session, render
 from app.web.live import watch_url
@@ -147,6 +149,15 @@ def start_from_home(request: Request):
     return RedirectResponse("/runs/new", status_code=303)
 
 
+def _classifier(request: Request, session: Session) -> affiliation.Classifier | None:
+    """有設定 Claude Key 時，由 Claude 判斷規則分不出來的機構；沒有時只用規則。"""
+    key = request.app.state.settings.anthropic_api_key
+    if not key:
+        return None
+    writer = ClaudeWriter(key, get_setting(session, "ai_model"), effort="low")
+    return lambda school, cands: classify_affiliations(writer, school, cands)
+
+
 async def _launch(request: Request, session: Session, cfg: RunConfig):
     """確認 API 可用後建立分析並在背景執行，成功就回首頁看儀表板；失敗則回分析設定頁顯示原因。"""
     if missing := _missing_imports(session):
@@ -158,17 +169,14 @@ async def _launch(request: Request, session: Session, cfg: RunConfig):
     strategy = get_strategy(usable_strategy_id(get_setting(session, "self_citation_strategy")))
     try:   # 選了 Citation Overview 時，先確認至少一組 Key 開通，不要分析到一半才失敗
         status = await client.check_connection(citation_overview=strategy.citation_overview)
-        if status.ok:   # 校名互相包含的學校（台大與台科大）要先有 Scopus 機構代碼；已有的不重查
-            unresolved = await affiliation.resolve(session, client, schools_needing_af_id(session))
+        if status.ok:   # 各校的 Scopus 機構代碼與名稱相近的他機構（台科大、台大醫院）；已查過的不重查
+            await affiliation.resolve(session, client, mapping_schools(session), _classifier(request, session))
     except ElsevierError as e:
         return _form_page(request, session, cfg, f"無法查詢學校的 Scopus 機構代碼：{e}", 400)
     finally:
         await client.aclose()
     if not status.ok:
         return _form_page(request, session, cfg, f"無法開始分析：{status.message}", 400)
-    if unresolved:
-        return _form_page(request, session, cfg, f"Scopus 找不到與 {'、'.join(unresolved)} 名稱完全相同的機構，"
-                                                 "請到「對標學校資料表」頁選擇機構代碼", 400)
     try:
         run = create_run(session, cfg)
     except ValueError as e:

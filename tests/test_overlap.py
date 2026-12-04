@@ -83,3 +83,9 @@ def test_multiple_names_overlap_keeps_paper_matching_any_name():
                       "University", SCHOOLS) is None
     # 只有一個名稱時維持原本的 Overlap
     assert not isinstance(overlap_of(CHEME, SCHOOLS), MultiOverlap)
+
+
+def test_overlap_includes_extra_institutions_without_longer_duplicates():
+    extra = {NTU: [("National Taiwan University Hospital", "1"), ("National Taiwan University Hospital Yunlin Branch", "2")]}
+    assert overlap_of(CHEME, SCHOOLS, extra).others == (NTUST, "National Taiwan University Hospital")
+    assert overlap_of("Department of Physics, National Central University", SCHOOLS, extra) is None

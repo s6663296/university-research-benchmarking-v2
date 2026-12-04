@@ -139,3 +139,13 @@ def test_build_query_multiple_names_still_marks_missing_af_id():
 def test_school_names_reads_every_name():
     assert school_names(["Dept A, National Sun Yat-sen University; Dept B, National Chung Hsing University"]) == \
         ["National Sun Yat-sen University", "National Chung Hsing University"]
+
+
+def test_build_query_excludes_extra_institutions_and_keeps_own_colleges():
+    # mapping 以外的台大醫院也排除；只掛台大醫學院代碼的論文仍算台大
+    ids = {NTU: ("60005429", "60025370"), NTUST: "60027709"}
+    extra = {NTU: [("National Taiwan University Hospital", "60073385")]}
+    q = build_query("Department of Information Management, National Taiwan University", 2021, 2025, SCHOOLS, ids, extra)
+    assert q.endswith(TAIL + " AND NOT ((AF-ID(60027709) OR AF-ID(60073385)) AND NOT (AF-ID(60005429) OR AF-ID(60025370)))")
+    # 其他學校不受影響
+    assert build_query("Department of Finance, National Central University", 2021, 2025, SCHOOLS, ids, extra).endswith(TAIL)

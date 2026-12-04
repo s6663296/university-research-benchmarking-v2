@@ -76,9 +76,11 @@ def test_mapping_page_lets_user_set_af_id_for_overlapping_schools(client):
     from tests.test_affiliation import overlap_mapping
     upload(client, overlap_mapping())
     text = client.get("/mapping").text
-    assert "Scopus 機構代碼" in text and "待查" in text
+    assert "Scopus 機構代碼" in text and 'value="National Taiwan University"' in text
     r = client.post("/mapping/affiliation", data={"school_en": "National Taiwan University", "af_id": "60005429"})
-    assert r.status_code == 200 and "60005429" in r.text and "人工" in r.text
+    # 指定後就不再列出，只剩還沒有代碼的台科大
+    assert r.status_code == 200 and 'value="National Taiwan University"' not in r.text
+    assert 'value="National Taiwan University of Science and Technology"' in r.text
     assert client.post("/mapping/affiliation", data={"school_en": "National Taiwan University",
                                                      "af_id": "x"}).status_code == 400
 

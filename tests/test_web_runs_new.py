@@ -247,14 +247,17 @@ def test_create_looks_up_af_ids_for_overlapping_schools(seeded, respx_mock):
     from tests.test_affiliation import AFFIL_URL, NTU, NTUST, answer, overlap_mapping
     seeded.post("/mapping", files={"file": ("m.xlsx", overlap_mapping(), XLSX)})
     FakeElsevier().install(respx_mock)
-    route = respx_mock.get(url__regex=AFFIL_URL).mock(side_effect=answer)
+    route = respx_mock.get(url__regex=AFFIL_URL).mock(side_effect=answer)   # 取代 FakeElsevier 的同一路由
     r = seeded.post("/runs", data={**FORM, "schools": ["台大", "台科"], "comparisons": ["benchmark"]},
                     follow_redirects=False)
-    assert r.status_code == 303 and route.call_count == 2
+    assert r.status_code == 303 and route.call_count == 3   # mapping 中的三間學校各查一次
     with seeded.app.state.session_factory() as s:
         assert affiliation.af_ids(s, [NTU, NTUST]) == {NTU: "60005429", NTUST: "60027709"}
         queries = [ru.query for ru in s.query(RunUnit).filter(RunUnit.run_id == latest_run_id(seeded))]
-    assert any(q.endswith("AND NOT (AF-ID(60027709) AND NOT AF-ID(60005429))") for q in queries)
+        assert "National Taiwan University Hospital" in s.get(Run, latest_run_id(seeded)).extra_others_json
+    # mapping 沒有的台大醫院也排除；掛在台大醫學院代碼下的論文當成台大保留
+    assert any(q.endswith("AND NOT ((AF-ID(60027709) OR AF-ID(60073385)) AND NOT (AF-ID(60005429) OR AF-ID(60025370)))")
+               for q in queries)
     wait_done(seeded, latest_run_id(seeded))
 
 
@@ -265,7 +268,7 @@ def test_create_blocked_when_school_has_no_exact_scopus_name(seeded, respx_mock)
     FakeElsevier().install(respx_mock)
     respx_mock.get(url__regex=AFFIL_URL).mock(return_value=httpx.Response(200, json={"search-results": {"entry": []}}))
     r = seeded.post("/runs", data={**FORM, "schools": ["台大", "台科"], "comparisons": ["benchmark"]})
-    assert r.status_code == 400 and "請到「對標學校資料表」頁選擇機構代碼" in r.text and run_count(seeded) == 0
+    assert r.status_code == 400 and "請到「對標學校資料表」頁指定" in r.text and run_count(seeded) == 0
 
 
 def test_create_refused_when_no_key_has_citation_overview(seeded, respx_mock):
