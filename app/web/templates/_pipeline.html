@@ -17,6 +17,13 @@
     </li>
     {% endfor %}
   </ol>
+  {% if previous %}
+  <form method="post" class="notice restore-bar" title="{% for name, detail in previous %}{{ name }}　{{ detail }}{% if not loop.last %}&#10;{% endif %}{% endfor %}">
+    <span>帶入上次的資料？</span>
+    <button type="submit" formaction="/imports/restore">帶入</button>
+    <button type="submit" formaction="/imports/dismiss" class="secondary">略過</button>
+  </form>
+  {% endif %}
   <div class="pipeline-actions">
     {% if control == "running" %}
     <form method="post" action="/runs/{{ control_run_id }}/pause" class="inline"><button type="submit" class="secondary">❚❚ 暫停</button></form>

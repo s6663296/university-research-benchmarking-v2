@@ -8,7 +8,8 @@
      各單位同時下載、重疊的論文只抓一次
   3. 組內互引 = 引用者的參考文獻中屬於單位論文的次數
 篩選結果不快取（引用會增加），每次分析重查；同一天的分頁照一般快取設定沿用，暫停後續查不必重送。
-REF(<Scopus ID>) 不在官方文件中（REFEID 對這把 Key 不開放），每次分析先以已知的引用關係檢查一次。
+REF(<Scopus ID>) 不在官方文件中（REFEID 對這把 Key 不開放），每次分析先以已知的引用關係檢查一次；
+不能用時（或單位沒有 Scopus 查詢）自動改抓全部單位論文的參考文獻，定義與數字相同，只是多花額度。
 """
 
 import asyncio
@@ -56,9 +57,8 @@ class RefSelfCitations(InSetSelfCitations):
         cited = sorted(s for s in ids if (citations.get(s) or 0) > 0)
         if not cited:   # 組內沒有任何論文被引用過，不可能有組內互引
             return {}
-        if query is None:
-            raise ElsevierError(None, False, "REF() 篩選需要單位的 Scopus 查詢")
-        await self._ensure_ref()
+        if query is None or not await self._ref_usable():
+            return await super().count(ids, citations)
         members = set(ids)
         found = await _all(self._search(ref_query(query, g)) for g in ref_groups(query, cited))
         citers = sorted(set().union(*found) & members)
@@ -72,12 +72,10 @@ class RefSelfCitations(InSetSelfCitations):
         self.searches += 1
         return {d.scopus_id for d in await search_docs(self.client, query, use_cache=self.use_cache, strict=True)}
 
-    async def _ensure_ref(self) -> None:
+    async def _ref_usable(self) -> bool:
         if self._ref_ok is None or (self._ref_ok.done() and self._ref_ok.exception() is not None):
             self._ref_ok = asyncio.ensure_future(self._check_ref())
-        if not await asyncio.shield(self._ref_ok):
-            raise ElsevierError(200, False, "Scopus 的 REF() 查詢沒有找到已知的引用關係，"
-                                            "請在設定改用「全部論文參考文獻」方式排除自我引用")
+        return await asyncio.shield(self._ref_ok)
 
     async def _check_ref(self) -> bool:
         """REF(<Scopus ID>) 不在官方文件中：用已知的引用關係確認它仍能找出引用者。"""

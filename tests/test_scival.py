@@ -12,7 +12,7 @@ from app.elsevier import scival
 from app.elsevier.cache import ApiCache
 from app.elsevier.client import ElsevierClient, ElsevierError
 from app.elsevier.scival import MetricsFetcher, scival_year_ranges
-from app.elsevier.selfcite import STRATEGIES, get_strategy, usable_strategy_id
+from app.elsevier.selfcite import STRATEGIES, get_strategy, same_definition, usable_strategy_id
 from tests.elsevier_fixtures import SCIVAL_URL, ids67, scival_handler
 
 
@@ -135,9 +135,9 @@ async def test_empty_ids_no_request(respx_mock):
 
 
 def test_strategy_ids():
-    assert set(STRATEGIES) == {"scival_pubset_ref", "scival_pubset", "scopus_co_exclude_self", "none"}
-    assert get_strategy("scival_pubset_ref").ref_filter and not get_strategy("scival_pubset").ref_filter
-    assert get_strategy("scival_pubset").in_set and not get_strategy("none").in_set
+    assert set(STRATEGIES) == {"scival_pubset_ref", "scopus_co_exclude_self", "none"}
+    assert get_strategy("scival_pubset_ref").ref_filter and get_strategy("scival_pubset_ref").in_set
+    assert not get_strategy("none").in_set
     with pytest.raises(KeyError):
         get_strategy("unknown")
 
@@ -147,3 +147,12 @@ def test_removed_strategies_still_label_old_runs():
         assert "已移除" in get_strategy(old).label and not get_strategy(old).in_set
         assert usable_strategy_id(old) == "scival_pubset_ref"
     assert usable_strategy_id("none") == "none"
+
+
+def test_merged_strategy_keeps_old_runs_and_moves_setting():
+    # 抓全部論文參考文獻的選項併入 REF() 篩選：舊分析照原本算法續查，設定改用併入的選項，前後期視為同一定義
+    old = get_strategy("scival_pubset")
+    assert old.in_set and not old.ref_filter
+    assert usable_strategy_id("scival_pubset") == "scival_pubset_ref"
+    assert same_definition("scival_pubset", "scival_pubset_ref")
+    assert not same_definition("scival_param", "scival_pubset_ref")

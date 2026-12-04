@@ -325,3 +325,16 @@ def test_citation_overview_strategy_can_be_saved(client):
     assert form(client, self_citation_strategy="scopus_co_exclude_self").status_code == 200
     with client.app.state.session_factory() as s:
         assert get_setting(s, "self_citation_strategy") == "scopus_co_exclude_self"
+
+
+def test_merged_strategy_shows_as_its_replacement(client):
+    # 抓全部論文參考文獻的選項已併入 REF() 篩選：舊設定顯示為併入的選項，不能再存
+    from app.db.settings_store import set_setting
+
+    with client.app.state.session_factory() as s:
+        set_setting(s, "self_citation_strategy", "scival_pubset")
+        s.commit()
+    html = client.get("/settings").text
+    assert "抓全部論文的參考文獻" not in html
+    assert '<option value="scival_pubset_ref" selected' in html
+    assert form(client, self_citation_strategy="scival_pubset").status_code == 400

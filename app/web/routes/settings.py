@@ -33,8 +33,7 @@ NUMERIC_FIELDS = [
 ]
 TEACHER_COLUMN_CHOICES = {"total": "專任教師數-教師總數總計", "asst_prof_plus": "專任助理教授以上人數-總計"}
 SELF_CITATION_CHOICES = {
-    "scival_pubset_ref": "排除自我引用：REF() 篩選＋只抓篩出論文的參考文獻",
-    "scival_pubset": "排除自我引用：抓全部論文的參考文獻",
+    "scival_pubset_ref": "排除自我引用：本單位論文之間的互相引用",
     "scopus_co_exclude_self": "排除自我引用：Scopus Citation Overview（任一共同作者）",
     "none": "不排除自我引用",
 }

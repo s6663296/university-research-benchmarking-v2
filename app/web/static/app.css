@@ -204,6 +204,10 @@ table.runs td.row-actions form { margin: .1rem 0 .1rem .3rem; }
 table.runs td.api-usage { font-size: .9em; line-height: 1.4; }
 table.runs td.api-usage .num { font-variant-numeric: tabular-nums; }
 table.runs td.api-usage .usage-total { cursor: help; text-decoration: underline dotted var(--primary-line); text-underline-offset: 3px; }
+/* 啟動後詢問是否帶入上次的匯入資料，接在流程下方 */
+.restore-bar { display: flex; align-items: center; gap: .4rem; margin: .8rem 0 0; padding: .3rem .4rem .3rem .8rem; }
+.restore-bar span { margin-right: auto; }
+.restore-bar button { font-size: 13px; padding: .2rem .7rem; }   /* 與卡片標題列的小按鈕相同 */
 .pipeline-actions { display: flex; justify-content: center; align-items: center; gap: .6rem; margin-top: 1rem; }
 .pipeline-actions button { padding: .5rem 2rem; font-size: 1rem; }
 .pipeline-actions .stop-button { display: inline-flex; align-items: center; gap: .4em; }

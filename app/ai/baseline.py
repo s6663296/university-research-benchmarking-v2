@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Run
+from app.elsevier.selfcite import same_definition
 from app.runs.scope import RunConfig
 
 
@@ -39,7 +40,7 @@ def basis_differences(run: Run, base: Run, dept: str) -> list[str]:
         diffs.append("教師數學年度不同")
     if run.teacher_column != base.teacher_column:
         diffs.append("教師數採用欄位不同")
-    if run.self_citation_strategy != base.self_citation_strategy:
+    if not same_definition(run.self_citation_strategy, base.self_citation_strategy):
         diffs.append("自我引用處理方式不同")
     if run.period_to - run.period_from != base.period_to - base.period_from:
         diffs.append("分析年數不同")

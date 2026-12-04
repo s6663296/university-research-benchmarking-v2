@@ -1,4 +1,4 @@
-"""三份匯入資料：重開程式後仍然有效；被停用（舊版資料庫）的舊資料只供過去的分析使用。"""
+"""三份匯入資料：重開程式後不自動帶入，首頁詢問；被停用的舊資料只供過去的分析使用。"""
 
 from datetime import datetime, timedelta
 
@@ -110,17 +110,50 @@ def test_past_run_keeps_old_funding_but_new_run_does_not_see_it(session):
     assert list(effective_imports(session, [113, 114])) == [114]
 
 
-def test_imports_are_remembered_after_restart(settings):
+def import_all(client):
+    client.post("/mapping", files={"file": ("m.xlsx", sample_mapping(), XLSX)})
+    client.post("/teachers/import", files={"file": ("moe.xlsx", sample_moe(), XLSX)})
+    client.post("/funding/import", files={"file": ("f.xlsx", sample_funding(), XLSX)})
+
+
+def test_restart_asks_before_bringing_back_imports(settings):
     with TestClient(create_app(settings)) as first:
-        first.post("/mapping", files={"file": ("m.xlsx", sample_mapping(), XLSX)})
-        first.post("/teachers/import", files={"file": ("moe.xlsx", sample_moe(), XLSX)})
-        first.post("/funding/import", files={"file": ("f.xlsx", sample_funding(), XLSX)})
+        assert "restore-bar" not in first.get("/").text   # 從來沒匯入過：不必詢問
+        import_all(first)
         assert first.get("/pipeline").text.count(">尚未匯入<") == 0
     with TestClient(create_app(settings)) as second:
-        assert second.get("/pipeline").text.count(">尚未匯入<") == 0
+        page = second.get("/pipeline").text
+        assert page.count(">尚未匯入<") == 2 and "restore-bar" in page and "m.xlsx" in page
+        assert second.post("/imports/restore").status_code == 200   # 轉回首頁
+        page = second.get("/pipeline").text
+        assert page.count(">尚未匯入<") == 0 and "restore-bar" not in page
         with second.app.state.session_factory() as s:
             assert latest_version(s) is not None and latest_import(s) is not None and imports(s)
             assert count(s, MappingVersion) == 1 and count(s, TeacherImport) == 1 and count(s, FundingImport) == 1
+
+
+def test_dismissed_prompt_returns_at_next_start(settings):
+    with TestClient(create_app(settings)) as first:
+        import_all(first)
+    with TestClient(create_app(settings)) as second:
+        second.post("/imports/dismiss")
+        assert "restore-bar" not in second.get("/pipeline").text
+    with TestClient(create_app(settings)) as third:
+        assert "restore-bar" in third.get("/pipeline").text
+
+
+def test_restore_skips_kinds_imported_after_start(settings):
+    """啟動後已重新匯入的資料不再列出、也不會被帶入的舊資料蓋掉。"""
+    with TestClient(create_app(settings)) as first:
+        import_all(first)
+    with TestClient(create_app(settings)) as second:
+        second.post("/mapping", files={"file": ("new.xlsx", sample_mapping(), XLSX)})
+        page = second.get("/pipeline").text
+        assert "教師人數統計表" in page.split('restore-bar"')[1].split(">")[0]
+        assert "對標學校資料表" not in page.split('restore-bar"')[1].split(">")[0]
+        second.post("/imports/restore")
+        with second.app.state.session_factory() as s:
+            assert latest_version(s).filename == "new.xlsx" and latest_import(s) is not None
 
 
 def test_upgrade_restores_imports_retired_at_last_start(tmp_path):

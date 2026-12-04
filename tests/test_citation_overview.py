@@ -87,4 +87,4 @@ def test_new_strategy_registered_and_removed_one_unchanged():
     s = get_strategy("scopus_co_exclude_self")
     assert s.excludes and s.citation_overview and not s.in_set
     assert get_strategy("scopus_citation_overview").label.endswith("（已移除）")
-    assert not get_strategy("none").excludes and get_strategy("scival_pubset").excludes
+    assert not get_strategy("none").excludes and get_strategy("scival_pubset_ref").excludes
