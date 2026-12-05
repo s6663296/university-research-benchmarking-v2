@@ -30,7 +30,7 @@ from app.reports.xlsx_report import build_run_workbook
 from app.reports.provenance import Explainer, columns_of, evidence_papers
 from app.reports.tables import SUMMARY_INDICATORS, fmt, indicator_table, summary_table
 from app.reports.trends import CITATION_BASED, RECENT_NOTE, TREND_INDICATORS, fmt_trend, trend_chart, trend_label
-from app.runs.anomaly import KIND_LABELS, resolve_anomaly
+from app.runs.anomaly import KIND_HINTS, KIND_LABELS, resolve_anomaly
 from app.runs.executor import FETCHING
 from app.runs.scope import COMPARISON_LABELS, RunConfig, default_period
 from app.runs.service import create_run, mapping_schools
@@ -284,7 +284,7 @@ def result_context(session: Session, run: Run, ind: str, sel: str = "", grp: int
     anomalies = []
     for a in session.scalars(select(Anomaly).where(Anomaly.run_id == run.id).order_by(Anomaly.status.desc(), Anomaly.id)):
         unit = session.get(Unit, a.unit_id) if a.unit_id else None
-        anomalies.append(dict(a=a, unit=unit, kind=KIND_LABELS.get(a.kind, a.kind)))
+        anomalies.append(dict(a=a, unit=unit, kind=KIND_LABELS.get(a.kind, a.kind), hint=KIND_HINTS.get(a.kind)))
     return dict(
         indicators=INDICATORS, ind=ind, indicator=BY_ID.get(ind), tables=tables,
         summaries=[(c, summary_table(session, run.id, c, explainer)) for c in colleges],

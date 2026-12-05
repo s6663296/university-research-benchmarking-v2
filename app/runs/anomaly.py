@@ -1,5 +1,7 @@
 """異常偵測：查無資料或數字異常時標「待人工確認」，不當成 0（設計 §8）。"""
 
+from dataclasses import dataclass
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,37 @@ KIND_LABELS = {
     "missing_teacher": "缺教師數",
     "fetch_failed": "抓取失敗",
     "scival_missing": "SciVal 缺少部分論文",
+}
+# 待確認頁「解決方法」欄：給承辦的行政人員看，用頁面上看得到的名稱，每步一行、動詞開頭。
+# steps 要照順序做；choices 是依情況二選一（標籤, 做法）；note 放原因或例外，顯示在最下面
+@dataclass(frozen=True)
+class Hint:
+    steps: tuple[str, ...] = ()
+    choices: tuple[tuple[str, str], ...] = ()
+    note: str = ""
+
+
+KIND_HINTS = {
+    "zero_results": Hint(
+        steps=("到「對標學校資料表」核對英文系名",
+               "改好後到「分析設定」重新建立分析"),
+        note="這個系確實沒有論文（例如剛成立）：在備註寫下原因，按「標為已確認」"),
+    "count_change": Hint(
+        choices=(("有原因（合併、改名）", "在備註寫下原因，按「標為已確認」"),
+                 ("找不到原因", "到「對標學校資料表」核對英文系名，再重新建立分析"))),
+    "missing_teacher": Hint(
+        steps=("到「教師人數統計表」填上人數",
+               "到「分析設定」重新建立分析"),
+        note="按「重新抓取」不會補上教師人數"),
+    "fetch_failed": Hint(
+        steps=("按「重新抓取」再試一次",
+               "確認在校內網路，或已連上學校 VPN",
+               "回首頁按「檢查連線」"),
+        note="還是失敗：把說明欄的文字傳給系統管理人員"),
+    "scival_missing": Hint(
+        choices=(("不急", "一週後再按「重新抓取」"),
+                 ("急著出報告", "在備註寫「SciVal 尚未收錄」，按「標為已確認」")),
+        note="新收錄的論文要等 SciVal 每週更新才有指標；篇數少時對結果影響很小"),
 }
 # 重新抓取後同一個問題還在：附在說明後面，之後重算也保留，匯出的報表一併帶到
 UNCHANGED_AFTER_REFETCH = {

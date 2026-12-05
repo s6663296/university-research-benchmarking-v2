@@ -149,12 +149,17 @@
   {% if not anomalies %}<p class="ok">沒有待確認的項目。</p>{% endif %}
   <div class="table-scroll" role="region" aria-label="表格" tabindex="0">
   <table>
-    <tr><th>類型</th><th>單位</th><th>說明</th><th>狀態</th><th>處理</th></tr>
+    <tr><th>類型</th><th>單位</th><th>說明</th><th>解決方法</th><th>狀態</th><th>處理</th></tr>
     {% for x in anomalies %}
     <tr>
       <td>{{ x.kind }}</td>
       <td>{% if x.unit %}{{ x.unit.school }}－{{ x.unit.ncu_dept }}{% endif %}</td>
       <td>{{ x.a.detail }}</td>
+      <td class="anomaly-fix">{% if x.hint and x.a.status != "confirmed" %}
+        {% if x.hint.steps %}<ol class="fix-steps">{% for step in x.hint.steps %}<li><span>{{ step | ui_names }}</span></li>{% endfor %}</ol>{% endif %}
+        {% if x.hint.choices %}<ul class="fix-choices">{% for when, todo in x.hint.choices %}<li><b class="fix-when">{{ when }}</b>{{ todo | ui_names }}</li>{% endfor %}</ul>{% endif %}
+        {% if x.hint.note %}<p class="fix-note">{{ x.hint.note | ui_names }}</p>{% endif %}
+      {% endif %}</td>
       <td>{% if x.a.status == "confirmed" %}<span class="ok">已確認</span>{% if x.a.resolution_note %}：{{ x.a.resolution_note }}{% endif %}{% else %}<span class="pending">待確認</span>{% endif %}</td>
       <td>{% if x.a.status != "confirmed" %}
         <form method="post" action="/runs/{{ run.id }}/anomalies/{{ x.a.id }}" class="inline">
