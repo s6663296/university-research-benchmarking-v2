@@ -222,3 +222,37 @@ async def test_minimal_boxes_never_produce_negative_shapes(session, done_run):
     for i, slide in enumerate(prs.slides):
         for s in slide.shapes:
             assert s.width > 0 and s.height > 0, (i, s.name, s.width, s.height)
+
+
+from app.reports.deck_layout import set_hidden  # noqa: E402
+
+
+def test_hidden_layers():
+    raw = set_hidden({}, "indicator", "notes", "fwci", "type", True)
+    layout = Layout(raw)
+    assert layout.hidden("indicator", "notes", "top1") and layout.hidden("indicator", "notes", "fwci")
+    raw = set_hidden(raw, "indicator", "notes", "fwci", "page", False)      # 只有這頁留著
+    assert not Layout(raw).hidden("indicator", "notes", "fwci") and Layout(raw).hidden("indicator", "notes", "top1")
+    raw = set_hidden(raw, "indicator", "notes", "fwci", "type", False)
+    assert raw == {}
+
+
+def test_hide_keeps_moved_position():
+    raw = set_box({}, "indicator", "notes", None, "type", Box(6000000, 5000000, 5000000, 1000000))
+    raw = set_hidden(raw, "indicator", "notes", "fwci", "type", True)
+    raw = set_hidden(raw, "indicator", "notes", "fwci", "type", False)
+    assert Layout(raw).box("indicator", "notes", "fwci") == Box(6000000, 5000000, 5000000, 1000000)
+
+
+async def test_hidden_shapes_are_removed_from_deck(session, done_run):
+    raw = set_hidden({}, "indicator", "notes", None, "type", True)
+    raw = set_hidden(raw, "common", "title", "fwci", "page", True)
+    set_setting(session, "deck_layout", raw)
+    b = ReportBuilder(session, done_run.id, "資訊管理學系")
+    b.compose()
+    for slide, ref in zip(b.prs.slides, b.page_refs):
+        names = {s.name for s in slide.shapes}
+        if ref and ref.type == "indicator":
+            assert "indicator/notes" not in names and "indicator/formula" in names
+            assert ("common/title" in names) == (ref.key != "fwci")
+    assert all("indicator/notes" not in roles for roles in b.issues.values())

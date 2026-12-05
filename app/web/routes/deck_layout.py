@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.db.settings_store import get_setting, set_setting
-from app.reports.deck_layout import (FONT_KINDS, ROLES, SLIDE_W, Box, Layout, clean_layout, reset_box, set_box,
-                                     set_font)
+from app.reports.deck_layout import (FONT_KINDS, ROLE_LABELS, ROLES, SLIDE_W, Box, Layout, clean_layout, reset_box,
+                                     set_box, set_font, set_hidden)
 from app.reports.pptx_report import DeckBuilder
 from app.reports.slide_preview import deck_preview
 from app.web.deps import get_session, render
@@ -68,7 +68,9 @@ def editor_context(session: Session, run_id: int, deck: str, name: str, page: st
     presets = get_setting(session, "deck_layout_presets")
     preset = get_setting(session, "deck_layout_preset")
     return dict(slide=deck_preview(builder.prs, index)[0], number=index + 1, total=len(builder.prs.slides),
-                ref=ref, boxes=boxes, pages=pages, run_id=run_id, deck=deck, deck_name=name,
+                ref=ref, boxes=boxes, pages=pages,
+                removed=[dict(role=r, page_type=r.partition("/")[0], name=r.partition("/")[2],
+                              label=ROLE_LABELS[r.partition("/")[2]]) for r in builder.removed.get(index, [])], run_id=run_id, deck=deck, deck_name=name,
                 fonts=[dict(kind=k, pct=round(layout.scale(k) * 100), pt=round(FONT_SAMPLE_PT[k] * layout.scale(k), 1))
                        for k in FONT_KINDS],
                 presets=sorted(presets), preset=preset,
@@ -127,6 +129,20 @@ async def update_box(request: Request, session: Session = Depends(get_session)):
     scope = "page" if form.get("scope") == "page" else "type"
     return _save_and_render(request, session, form,
                             set_box(_current(session), page_type, role, form.get("page"), scope, box))
+
+
+@router.post("/deck-layout/hide")
+async def hide(request: Request, session: Session = Depends(get_session)):
+    """hidden=1 移除元件（範圍依 scope）；hidden=0 還原，還原的是設定移除的那一層。"""
+    form = await _form(request)
+    page_type, role = _role(form)
+    raw, page = _current(session), form.get("page")
+    if form.get("hidden") == "1":
+        scope = "page" if form.get("scope") == "page" else "type"
+        return _save_and_render(request, session, form, set_hidden(raw, page_type, role, page, scope, True))
+    layer = Layout(raw).layer(page_type, role, page)
+    return _save_and_render(request, session, form,
+                            set_hidden(raw, page_type, role, page, "page" if layer == "page" else "type", False))
 
 
 @router.post("/deck-layout/font")

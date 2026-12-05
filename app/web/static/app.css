@@ -526,6 +526,8 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .dl-buttons button, .dl-font button { padding: .2rem .6rem; }
 .dl-font { display: grid; grid-template-columns: 2.5rem auto 8rem auto; align-items: center; gap: .3rem; }
 .dl-font output { text-align: center; font-variant-numeric: tabular-nums; }
+.dl-removed > div { display: flex; align-items: center; gap: .5rem; }
+.dl-removed s { color: var(--muted); }
 .dl-scope { display: flex; gap: .8rem; margin: 0; padding: 0; border: 0; }
 .dl-dialog { max-width: 26rem; border: 1px solid var(--line); padding: 1rem 1.2rem; }
 .dl-dialog menu { display: flex; justify-content: flex-end; gap: .4rem; margin: .8rem 0 0; padding: 0; }

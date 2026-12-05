@@ -80,6 +80,11 @@ _SPEC: dict[str, dict[str, tuple[str, Box]]] = {
                    "ai_note": ("body", Box(MARGIN, FOOTER_RULE_Y - 40000 - AI_NOTE_H, CONTENT_W, AI_NOTE_H))},
     "text": {"body": ("body", Box(MARGIN, TEXT_TOP, CONTENT_W, FOOTER_RULE_Y - 100000 - TEXT_TOP))},
 }
+# 編輯器「已移除」清單上的名稱
+ROLE_LABELS = {"kicker": "章節標籤", "title": "標題", "subtitle": "副標", "body": "內文", "table": "表格",
+               "formula": "計算方式", "notes": "資料註腳", "left_label": "左表名稱", "right_label": "右表名稱",
+               "left_table": "左表", "right_table": "右表", "left_chart": "左圖", "right_chart": "右圖",
+               "left_col": "左欄", "right_col": "右欄", "ai_note": "AI 註記"}
 ROLES: dict[str, dict[str, str]] = {t: {r: kind for r, (kind, _) in roles.items()} for t, roles in _SPEC.items()}
 DEFAULT_LAYOUT: dict[str, dict[str, Box]] = {t: {r: box for r, (_, box) in roles.items()} for t, roles in _SPEC.items()}
 
@@ -95,7 +100,10 @@ def _clean_box(raw) -> dict | None:
     h = int(min(max(h, MIN_SIZE), SLIDE_H))
     x = int(min(max(x, 0), SLIDE_W - w))
     y = int(min(max(y, 0), SLIDE_H - h))
-    return {"x": x, "y": y, "w": w, "h": h}
+    out = {"x": x, "y": y, "w": w, "h": h}
+    if raw.get("hidden") is True:      # 使用者移除了這個元件（位置保留，還原時回到原位）
+        out["hidden"] = True
+    return out
 
 
 def _page_role(name: str) -> bool:
@@ -148,7 +156,11 @@ class Layout:
 
     def box(self, page_type: str, role: str, page_key: str | None = None) -> Box:
         _, b = self._override(page_type, role, page_key)
-        return Box(**b) if b else DEFAULT_LAYOUT[page_type][role]
+        return Box(*(b[k] for k in "xywh")) if b else DEFAULT_LAYOUT[page_type][role]
+
+    def hidden(self, page_type: str, role: str, page_key: str | None = None) -> bool:
+        _, b = self._override(page_type, role, page_key)
+        return bool(b and b.get("hidden"))
 
     def layer(self, page_type: str, role: str, page_key: str | None = None) -> Literal["page", "type", "default"]:
         return self._override(page_type, role, page_key)[0]
@@ -168,6 +180,34 @@ def set_box(raw: dict, page_type: str, role: str, page_key: str | None, scope: S
         out.setdefault("types", {}).setdefault(page_type, {})[role] = value
         if page_key is not None:
             pages.get(page_key, {}).pop(f"{page_type}/{role}", None)
+    return clean_layout(out)
+
+
+def set_hidden(raw: dict, page_type: str, role: str, page_key: str | None, scope: Scope, hidden: bool) -> dict:
+    """移除（hidden=True）或還原一個元件，位置保留。同類頁面範圍會一併移除此頁的單頁設定；
+    還原後與下一層完全相同的覆寫會被拿掉，避免留下沒有作用的設定。"""
+    out = clean_layout(deepcopy(raw))
+    name = f"{page_type}/{role}"
+    pages = out.setdefault("pages", {})
+    types = out.setdefault("types", {}).setdefault(page_type, {})
+    default = dict(DEFAULT_LAYOUT[page_type][role]._asdict())
+    if scope == "page" and page_key is not None:
+        layer, key = pages.setdefault(page_key, {}), name
+        below = types.get(role) or default
+        current = Layout(out).box(page_type, role, page_key)._asdict()
+    else:
+        if page_key is not None:
+            pages.get(page_key, {}).pop(name, None)
+        layer, key, below = types, role, default
+        current = types.get(role) or default
+    entry = dict(layer.get(key) or current)
+    if hidden:
+        entry["hidden"] = True
+    else:
+        entry.pop("hidden", None)
+    layer[key] = entry
+    if not hidden and not below.get("hidden") and all(entry[k] == below[k] for k in "xywh"):
+        layer.pop(key)                    # 與下一層相同：這層的覆寫已經沒有作用
     return clean_layout(out)
 
 

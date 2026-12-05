@@ -43,7 +43,7 @@ from app.reports.deck_layout import (AI_NOTE_H, BOTTOM, COL_BODY_GAP, COL_BODY_H
                                      FOOTER_H, FOOTER_RULE_Y, FOOTER_Y, GAP, HALF_W, KICKER_H, KICKER_Y, LABEL_H,
                                      LABEL_Y, LEFT_X, MARGIN, NOTE_H, NOTE_Y, RIGHT_X, RULE_H, RULE_Y, SLIDE_H,
                                      SLIDE_W, SUB_H, SUB_Y, SUMMARY_Y, TABLE_Y, TITLE_H, TITLE_Y, MIN_SIZE, RULE_GAP,
-                                     Box, Layout, PageRef)
+                                     ROLES, Box, Layout, PageRef)
 from app.reports.emphasis import emphasis, plain, strip_bullet
 from app.reports.report_text import INDICATOR_KEYS, ReportText, report_values
 from app.reports.provenance import Explainer
@@ -472,6 +472,7 @@ class DeckBuilder:
         self.layout = Layout(get_setting(session, "deck_layout"))
         self.page_refs: list[PageRef | None] = []           # 每張投影片的邏輯頁（封面為 None）
         self.issues: dict[int, dict[str, str]] = {}         # 投影片索引 → "類型/角色" → 放不下／字太小
+        self.removed: dict[int, list[str]] = {}             # 投影片索引 → 使用者移除的 "類型/角色"
 
     def _box(self, page: PageRef | None, page_type: str, role: str) -> Box:
         return self.layout.box(page_type, role, page.key if page else None)
@@ -553,8 +554,22 @@ class DeckBuilder:
             for run in para.runs:
                 _font(run, Pt(22 if i == 0 else 16), i == 0, WHITE if i == 0 else RGBColor(0xBD, 0xD7, 0xEE))
 
+    def _drop_hidden(self):
+        """移除使用者在版面編輯器裡移除的元件（排版照常計算，最後才拿掉，其他元件位置不受影響）。"""
+        for index, (slide, page) in enumerate(zip(self.prs.slides, self.page_refs)):
+            if page is None:
+                continue
+            for shape in list(slide.shapes):
+                page_type, _, role = shape.name.partition("/")
+                if page_type in ("common", page.type) and role in ROLES.get(page_type, {})                         and self.layout.hidden(page_type, role, page.key):
+                    shape._element.getparent().remove(shape._element)
+                    self.issues.get(index, {}).pop(shape.name, None)
+                    if shape.name not in self.removed.setdefault(index, []):
+                        self.removed[index].append(shape.name)
+
     def _footer(self, name: str):
         """每頁（封面除外）頁尾：細線、報告名稱、頁碼。最後統一加上才知道總頁數。"""
+        self._drop_hidden()
         slides = list(self.prs.slides)
         for n, slide in enumerate(slides[1:], start=2):
             _rect(slide, MARGIN, FOOTER_RULE_Y, CONTENT_W, 9525, RGBColor(0xBF, 0xBF, 0xBF))

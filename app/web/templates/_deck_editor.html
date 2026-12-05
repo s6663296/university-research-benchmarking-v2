@@ -47,10 +47,15 @@
         <label><input type="radio" name="dl-scope" value="page"> 只有此頁</label>
       </fieldset>
       <div class="dl-buttons">
+        <button type="button" class="secondary" data-action="remove-box" disabled>移除</button>
         <button type="button" class="secondary" data-action="reset-box" disabled>還原此框</button>
         <button type="button" class="secondary" data-action="reset-all">還原全部</button>
       </div>
     </div>
+    {% if removed %}<div class="dl-group dl-removed">
+      {% for r in removed %}<div><s>{{ r.label }}</s>
+        <button type="button" class="secondary" data-action="restore" data-restore="{{ r.role }}" data-page-type="{{ r.page_type }}" data-name="{{ r.name }}">還原</button></div>{% endfor %}
+    </div>{% endif %}
   </aside>
   <dialog class="dl-dialog"><form method="dialog"><p class="dl-dialog-text"></p>
     <input class="dl-dialog-input" aria-label="版型名稱" hidden>

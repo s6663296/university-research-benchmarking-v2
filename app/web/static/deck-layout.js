@@ -138,6 +138,8 @@
     const ed = editor();
     const reset = ed && ed.querySelector('[data-action=reset-box]');
     if (reset) reset.disabled = !box || box.dataset.layer === 'default';
+    const remove = ed && ed.querySelector('[data-action=remove-box]');
+    if (remove) remove.disabled = !box;
     if (!box) return;
     for (const dir of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
       const h = document.createElement('span');
@@ -148,6 +150,13 @@
   }
   const selected = () => document.querySelector('.dl-box.dl-selected');
   const scopeValue = () => (editor().querySelector('input[name=dl-scope]:checked') || {}).value || 'type';
+
+  // 移除選取的元件：範圍同「同類頁面／只有此頁」，可用 Ctrl+Z 或面板上的「還原」找回
+  function removeBox(box) {
+    selectedRole = null;
+    return post('/deck-layout/hide', { page_type: box.dataset.pageType, role: box.dataset.name, scope: scopeValue(),
+                                       hidden: '1' });
+  }
 
   function saveBox(box) {
     const [x, y, w, h] = emuOf(box);
@@ -233,6 +242,13 @@
       const pct = Number(row.dataset.pct) + (name === 'font-up' ? 10 : -10);
       return post('/deck-layout/font', { kind: row.dataset.kind, pct: Math.min(Math.max(pct, 50), 200) });
     }
+    if (name === 'remove-box') {
+      const box = selected();
+      return box && removeBox(box);
+    }
+    if (name === 'restore') {
+      return post('/deck-layout/hide', { page_type: button.dataset.pageType, role: button.dataset.name, hidden: '0' });
+    }
     if (name === 'reset-box') {
       const box = selected();
       return box && post('/deck-layout/reset', { page_type: box.dataset.pageType, role: box.dataset.name });
@@ -297,6 +313,7 @@
     const box = selected();
     if (!box) return;
     if (e.key === 'Escape') { select(null); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeBox(box); return; }
     const d = e.shiftKey ? BIG_STEP : STEP;
     const delta = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
     if (!delta) return;

@@ -120,3 +120,23 @@ def test_downloads_tab_has_layout_editor_entry(client, web_done_run):
     page = client.get(f"/runs/{web_done_run}?ind=downloads").text
     assert "/static/deck-layout.js" in page and 'deck-edit-toggle' in page and "編輯版面" in page
     assert client.get("/static/deck-layout.js").status_code == 200
+
+
+def test_hide_and_restore_element(client, web_done_run):
+    base = dict(FORM, run_id=web_done_run, page_type="indicator", role="notes")
+    r = client.post("/deck-layout/hide", data=dict(base, scope="type", hidden="1"))
+    assert r.status_code == 200
+    assert 'data-role="indicator/notes"' not in r.text and 'data-restore="indicator/notes"' in r.text
+    assert "資料註腳" in r.text
+    assert saved(client)["types"]["indicator"]["notes"]["hidden"] is True
+    r = client.post("/deck-layout/hide", data=dict(base, hidden="0"))
+    assert 'data-role="indicator/notes"' in r.text and 'data-restore=' not in r.text
+    assert saved(client) == {}
+
+
+def test_hide_only_this_page_then_restore_that_layer(client, web_done_run):
+    base = dict(FORM, run_id=web_done_run, page_type="common", role="subtitle")
+    client.post("/deck-layout/hide", data=dict(base, scope="page", hidden="1"))
+    assert 'data-role="common/subtitle"' in editor(client, web_done_run, "?page=top1").text
+    client.post("/deck-layout/hide", data=dict(base, hidden="0"))
+    assert saved(client) == {}
