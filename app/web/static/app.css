@@ -474,7 +474,10 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .deck-pick:hover { color: var(--primary); }
 .deck-pick[aria-pressed=true] { border-left-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
 .deck-pick:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.deck-preview { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto;
+.deck-side { position: sticky; top: 1rem; }
+.deck-toolbar { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+.deck-edit-toggle[aria-pressed=true] { background: var(--primary); color: #fff; }
+.deck-preview { max-height: calc(100vh - 4.5rem); overflow-y: auto;
   padding: .2rem .4rem .2rem 0; transition: opacity .15s; }
 .deck-preview.htmx-request { opacity: .45; cursor: progress; }
 .deck-slide + .deck-slide { margin-top: .8rem; }
@@ -489,8 +492,46 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .ds-chart { overflow: visible; fill: #595959; }
 @media (max-width: 900px) {
   .downloads-layout { grid-template-columns: minmax(0, 1fr); }
-  .deck-preview { position: static; max-height: none; overflow: visible; }
+  .deck-side { position: static; }
+  .deck-preview { max-height: none; overflow: visible; }
 }
+
+/* 版面編輯：預覽上的可拖拉框（座標同投影片的 cqw），面板在投影片上方，拖拉時不必捲動 */
+.deck-editor { display: grid; gap: .8rem; }
+.deck-editor .deck-slide { overflow: visible; touch-action: none; user-select: none; }
+.dl-box { outline: 1px dashed var(--primary-line); outline-offset: -1px; cursor: move; background: transparent; }
+.dl-box:hover { outline: 1px solid var(--primary); background: rgba(31, 92, 153, .04); }
+.dl-box[data-layer=page] { outline: 1px dotted #b7791f; }
+.dl-box.dl-selected { outline: 2px solid var(--primary); background: rgba(31, 92, 153, .06); z-index: 2; }
+.dl-box:focus-visible { outline: 2px solid var(--primary); }
+.dl-box.dl-overlap, .dl-box.dl-issue { outline: 2px solid var(--danger); }
+.dl-issue-text { position: absolute; top: 0; left: 0; transform: translateY(-100%); padding: 0 .3rem;
+  background: var(--danger); color: #fff; font-size: .75rem; line-height: 1.4; white-space: nowrap; }
+.dl-h { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; background: #fff;
+  border: 1.5px solid var(--primary); border-radius: 1px; }
+.dl-h[data-dir=nw] { left: 0; top: 0; cursor: nwse-resize; }
+.dl-h[data-dir=n] { left: 50%; top: 0; cursor: ns-resize; }
+.dl-h[data-dir=ne] { left: 100%; top: 0; cursor: nesw-resize; }
+.dl-h[data-dir=e] { left: 100%; top: 50%; cursor: ew-resize; }
+.dl-h[data-dir=se] { left: 100%; top: 100%; cursor: nwse-resize; }
+.dl-h[data-dir=s] { left: 50%; top: 100%; cursor: ns-resize; }
+.dl-h[data-dir=sw] { left: 0; top: 100%; cursor: nesw-resize; }
+.dl-h[data-dir=w] { left: 0; top: 50%; cursor: ew-resize; }
+.dl-pager { display: flex; align-items: center; gap: .6rem; margin-top: .5rem; }
+.dl-page-select { max-width: 100%; flex: 1; }
+.dl-panel { order: -1; display: flex; flex-wrap: wrap; gap: .6rem 1.6rem; padding: .7rem .9rem; border: 1px solid var(--line);
+  background: var(--panel); }
+.dl-group { display: grid; gap: .4rem; align-content: start; }
+.dl-buttons { display: flex; flex-wrap: wrap; gap: .3rem; }
+.dl-buttons button, .dl-font button { padding: .2rem .6rem; }
+.dl-font { display: grid; grid-template-columns: 2.5rem auto 8rem auto; align-items: center; gap: .3rem; }
+.dl-font output { text-align: center; font-variant-numeric: tabular-nums; }
+.dl-removed > div { display: flex; align-items: center; gap: .5rem; }
+.dl-removed s { color: var(--muted); }
+.dl-scope { display: flex; gap: .8rem; margin: 0; padding: 0; border: 0; }
+.dl-dialog { max-width: 26rem; border: 1px solid var(--line); padding: 1rem 1.2rem; }
+.dl-dialog menu { display: flex; justify-content: flex-end; gap: .4rem; margin: .8rem 0 0; padding: 0; }
+.dl-dialog-input { width: 100%; box-sizing: border-box; }
 
 /* 說明書頁：PDF 直接嵌在頁面內 */
 .manual-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: .4rem 0 1rem; }

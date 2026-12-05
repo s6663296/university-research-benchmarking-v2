@@ -39,6 +39,11 @@ from app.funding.service import count_text, funding_table, funding_warnings, mon
 from app.mapping.parser import NCU_SHEET, is_ncu
 from app.mapping.service import units_of
 from app.metrics.indicators import BY_ID, importance_note
+from app.reports.deck_layout import (AI_NOTE_H, BOTTOM, COL_BODY_GAP, COL_BODY_H, COL_BODY_Y, COL_HEAD_H, COL_HEAD_Y, CONTENT_W,
+                                     FOOTER_H, FOOTER_RULE_Y, FOOTER_Y, GAP, HALF_W, KICKER_H, KICKER_Y, LABEL_H,
+                                     LABEL_Y, LEFT_X, MARGIN, NOTE_H, NOTE_Y, RIGHT_X, RULE_H, RULE_Y, SLIDE_H,
+                                     SLIDE_W, SUB_H, SUB_Y, SUMMARY_Y, TABLE_Y, TITLE_H, TITLE_Y, MIN_SIZE, RULE_GAP,
+                                     ROLES, Box, Layout, PageRef)
 from app.reports.emphasis import emphasis, plain, strip_bullet
 from app.reports.report_text import INDICATOR_KEYS, ReportText, report_values
 from app.reports.provenance import Explainer
@@ -59,24 +64,6 @@ LIGHT = RGBColor(0xF2, 0xF2, 0xF2)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 RED = RGBColor(0xFF, 0x00, 0x00)
 
-# 版面格線（16:9，12192000 x 6858000 EMU）：由上而下各區塊不重疊
-SLIDE_W, SLIDE_H = 12192000, 6858000
-MARGIN, GAP = 380000, 300000
-CONTENT_W = SLIDE_W - 2 * MARGIN
-HALF_W = (CONTENT_W - GAP) // 2
-LEFT_X, RIGHT_X = MARGIN, MARGIN + HALF_W + GAP
-KICKER_Y, KICKER_H = 200000, 280000          # 章節標籤
-TITLE_Y, TITLE_H = 500000, 530000            # 頁面標題
-RULE_Y, RULE_H = 1060000, 25400              # 標題下細線
-SUB_Y, SUB_H = 1110000, 300000               # 副標（指標重要性）
-LABEL_Y, LABEL_H = 1460000, 330000           # 「對標學校比較」等表格名稱
-TABLE_Y = 1830000                            # 左右兩表
-SUMMARY_Y = 1460000                          # 單一大表（排名總表、計畫經費）
-NOTE_Y, NOTE_H = 5540000, 830000             # 底部：計算方式＋資料註腳
-BOTTOM = NOTE_Y - 70000                      # 表格不可超過
-FOOTER_RULE_Y = 6420000
-FOOTER_Y, FOOTER_H = 6450000, 260000
-
 # 表格自動排版：由大到小試字級，直到欄寬放得下、總高度不超出版面
 FONT_SIZES = (20, 18, 16, 14, 12, 11, 10, 9)
 DEFAULT_MAX_SIZE = 16            # 一般表格最大 16pt；欄位少的表格（計畫經費）可指定到 20pt
@@ -93,12 +80,11 @@ SUMMARY_MAX_PT, SUMMARY_MIN_PT = 24, 16       # AI 總結要點：簡報給主�
 HEAD_GAP, SECTION_GAP = 40000, 160000        # 文字頁：小標與內文、區塊之間的間距
 # 兩欄頁（研發處簡報的「現況／挑戰」版面）：左欄黃、右欄藍，□ 條列，重點紅字，底部 AI 註記
 YELLOW = RGBColor(0xF5, 0xB8, 0x00)
-COL_HEAD_Y, COL_HEAD_H = SUB_Y + 60000, 460000
-COL_BODY_Y = COL_HEAD_Y + COL_HEAD_H + 120000
 AI_NOTE = "※本頁由 AI 依系統數據統整"
-AI_NOTE_H = 280000
-COL_BODY_H = FOOTER_RULE_Y - 60000 - AI_NOTE_H - COL_BODY_Y
 COL_MAX_PT, COL_MIN_PT = 20, 14
+TOC_MIN = 0.6                    # 目錄框太小時字級最多縮到 60%
+LEVEL_INDENT = 457200            # 目錄子項（第二層段落）的預設縮排
+MIN_READABLE_PT = 8              # 預覽中低於此字級的框標示「字太小」
 PARA_GAP = 0.45                  # 兩點之間的空白（字級倍數）
 
 def _font(run, size=None, bold=None, color=None):
@@ -135,16 +121,27 @@ def _text(slide, text: str, left, top, width, height, size=Pt(14), color=GRAY, b
     return box
 
 
-def _fit_size(text: str, width: int, height: int, max_pt: float, min_pt: float):
-    """使用者改長文字時由大到小試字級（每次 0.5pt），避免超出固定高度的文字框。"""
+def _text_fits(text: str, width: int, height: int, size: float) -> bool:
+    unit = size * PT                     # 文字框可換行，不需要表格欄寬的安全係數
+    lines = sum(max(1, math.ceil(_em(p) * unit / max(width, 1))) for p in text.split("\n"))
+    return lines * size * PT * 1.2 + TEXT_INSETS <= height
+
+
+def _fit_pt(text: str, width: int, height: int, max_pt: float, min_pt: float) -> tuple[float, bool]:
+    """使用者改長文字或縮小框時由大到小試字級（每次 0.5pt）；回傳字級與是否放得下。"""
     size = max_pt
-    while size > min_pt:
-        unit = size * PT                 # 文字框可換行，不需要表格欄寬的安全係數
-        lines = sum(max(1, math.ceil(_em(p) * unit / width)) for p in text.split("\n"))
-        if lines * size * PT * 1.2 + TEXT_INSETS <= height:
-            break
+    while size > min_pt and not _text_fits(text, width, height, size):
         size -= 0.5
-    return Pt(max(size, min_pt))
+    size = max(size, min_pt)
+    return size, _text_fits(text, width, height, size)
+
+
+def _fit_size(text: str, width: int, height: int, max_pt: float, min_pt: float):
+    return Pt(_fit_pt(text, width, height, max_pt, min_pt)[0])
+
+
+def _half(pt: float) -> float:
+    return round(pt * 2) / 2
 
 
 def _rect(slide, left, top, width, height, color):
@@ -173,8 +170,13 @@ def _spans(merges) -> dict[tuple[int, int], tuple[int, int]]:
     return {(r0, c0): (r1 - r0 + 1, c1 - c0 + 1) for (r0, c0), (r1, c1) in merges}
 
 
+def _sizes(scale: float = 1.0, max_size: float = DEFAULT_MAX_SIZE) -> list[float]:
+    """表格候選字級（由大到小）：FONT_SIZES 中不超過 max_size 者乘上表格倍率，取到 0.5pt。"""
+    return list(dict.fromkeys(round(size * scale * 2) / 2 for size in FONT_SIZES if size <= max_size))
+
+
 def _fit(rows: list[list[str]], header_rows: int, merges, width: int, max_height: int,
-         max_size: int = DEFAULT_MAX_SIZE) -> _Fit:
+         sizes: list[float] | None = None) -> _Fit:
     """挑最大可用字級：資料格不斷行（單位欄依 \\n 斷行），表頭可斷行；欄寬按內容分配。"""
     spans = _spans(merges)
     covered = {(r, c) for (r0, c0), (rs, cs) in spans.items()
@@ -183,7 +185,7 @@ def _fit(rows: list[list[str]], header_rows: int, merges, width: int, max_height
     # 多出來的寬度依表頭字數分配，表頭較長的欄位少斷行
     weight = [1 + sum(_em(rows[r][c]) for r in range(header_rows)
                       if (r, c) not in covered and spans.get((r, c), (1, 1))[1] == 1) for c in range(ncols)]
-    sizes = [size for size in FONT_SIZES if size <= max_size]
+    sizes = sizes or _sizes()
     for size in sizes:
         def em(r):
             return size * PT * WIDTH_SAFETY * (1.05 if r < header_rows else 1.0)   # 表頭粗體略寬
@@ -222,9 +224,9 @@ def _fit(rows: list[list[str]], header_rows: int, merges, width: int, max_height
             return _Fit(size, widths, heights, ok)
 
 
-def _fit_fixed(rows: list[list[str]], header_rows: int, widths: list[int], max_height: int, max_size: int) -> _Fit:
+def _fit_fixed(rows: list[list[str]], header_rows: int, widths: list[int], max_height: int,
+               sizes: list[float]) -> _Fit:
     """欄寬固定時挑最大字級：每格（依手動換行分成多行）都放得下欄寬，且總高度不超出版面。"""
-    sizes = [size for size in FONT_SIZES if size <= max_size]
     for size in sizes:
         unit = size * PT * WIDTH_SAFETY
         fits = all(_em(line) * unit * (1.05 if r < header_rows else 1.0) + 2 * PAD_X <= widths[c]
@@ -235,16 +237,20 @@ def _fit_fixed(rows: list[list[str]], header_rows: int, widths: list[int], max_h
 
 
 def _table(slide, rows: list[list[str]], left, top, width, max_height, header_rows=1, merges=(),
-           red_rows=(), red_cells=(), max_size=DEFAULT_MAX_SIZE, row_max=ROW_MAX, ratios=None):
+           red_rows=(), red_cells=(), sizes: list[float] | None = None, row_max=ROW_MAX, ratios=None,
+           name: str = "") -> _Fit:
     """表頭深藍白字、內容淺灰間隔列；字級自動挑最大可用，再把多餘高度分給內容列（每列有上限）。
-    ratios 指定欄寬比例時以固定欄寬排版（否則依內容分配欄寬）。"""
+    ratios 指定欄寬比例時以固定欄寬排版（否則依內容分配欄寬）。回傳實際採用的字級與是否放得下。"""
+    sizes = sizes or _sizes()
     if ratios:
         widths = [int(width * r) for r in ratios]
         widths[-1] += width - sum(widths)
-        fit = _fit_fixed(rows, header_rows, widths, max_height, max_size)
+        fit = _fit_fixed(rows, header_rows, widths, max_height, sizes)
     else:
-        fit = _fit(rows, header_rows, merges, width, max_height, max_size)
+        fit = _fit(rows, header_rows, merges, width, max_height, sizes)
     shape = slide.shapes.add_table(len(rows), len(rows[0]), Emu(left), Emu(top), Emu(width), Emu(sum(fit.heights)))
+    if name:
+        shape.name = name
     table = shape.table
     table.first_row = True
     table.horz_banding = False
@@ -271,7 +277,7 @@ def _table(slide, rows: list[list[str]], left, top, width, max_height, header_ro
     for (r0, c0), (r1, c1) in merges:
         table.cell(r0, c0).merge(table.cell(r1, c1))
     _stretch(table, header_rows, max_height, row_max)
-    return table
+    return fit
 
 
 def _stretch(table, header_rows: int, max_height: int, row_max: int) -> None:
@@ -299,9 +305,9 @@ def _count(value: Decimal | None) -> str:
     return "待確認" if value is None else str(int(value))
 
 
-def _block_height(text: str, size: float) -> int:
+def _block_height(text: str, size: float, width: int = CONTENT_W) -> int:
     """文字頁區塊的文字框高度：行數估計同 _fit_size。"""
-    lines = sum(max(1, math.ceil(_em(p) * size * PT / CONTENT_W)) for p in text.split("\n"))
+    lines = sum(max(1, math.ceil(_em(p) * size * PT / width)) for p in text.split("\n"))
     return int(lines * size * PT * LINE + TEXT_INSETS)
 
 
@@ -350,11 +356,11 @@ def _bullet_box(slide, points: list[str], left, top, width, height, size: float,
     return box
 
 
-def _split_long(text: str, size: float, avail: int) -> list[str]:
+def _split_long(text: str, size: float, avail: int, width: int = CONTENT_W) -> list[str]:
     """單段高度超過一頁可用空間（扣掉小標）時，依字寬切成每塊都放得下的幾段。"""
-    budget = avail - _block_height("標", size + 2) - HEAD_GAP - SECTION_GAP
+    budget = avail - _block_height("標", size + 2, width) - HEAD_GAP - SECTION_GAP
     lines = max(int((budget - TEXT_INSETS) / (size * PT * LINE)) - 1, 1)   # 留一行給換行損耗
-    limit = lines * CONTENT_W / (size * PT)
+    limit = lines * width / (size * PT)
     chunks, current, used = [], "", 0.0
     for ch in text:
         width = _em(ch)
@@ -365,15 +371,16 @@ def _split_long(text: str, size: float, avail: int) -> list[str]:
     return [*chunks, current] if current else chunks
 
 
-def _paginate(sections: list[tuple[str, str]], size: float, avail: int) -> list[list[tuple[bool, str]]]:
+def _paginate(sections: list[tuple[str, str]], size: float, avail: int,
+              width: int = CONTENT_W) -> list[list[tuple[bool, str]]]:
     """依段落貪婪填頁，回傳每頁的區塊 (是否為小標, 文字)；相鄰段落併成一個文字框，小標不會落在頁尾。"""
     def height(blocks):
-        return sum(_block_height(t, size + 2 if head else size) + (HEAD_GAP if head else SECTION_GAP)
+        return sum(_block_height(t, size + 2 if head else size, width) + (HEAD_GAP if head else SECTION_GAP)
                    for head, t in blocks)
 
     pages: list[list[tuple[bool, str]]] = [[]]
     for heading, body in sections:
-        paras = [c for p in body.split("\n") if p.strip() for c in _split_long(p, size, avail)]
+        paras = [c for p in body.split("\n") if p.strip() for c in _split_long(p, size, avail, width)]
         for n, para in enumerate([None, *paras]):         # None 代表小標
             def add(page):
                 if para is None:
@@ -410,7 +417,7 @@ def _ea_font(font) -> None:
             latin.addnext(ea)
 
 
-def _line_chart(slide, chart: "TrendChart", left, top, width, height):
+def _line_chart(slide, chart: "TrendChart", box: Box, font_pt: float = 11, name: str = ""):
     """一個單位一條線；本系所紅色加粗。整條沒有資料的單位不畫（由頁底註明）。"""
     ind = chart.indicator
     series = [s for s in chart.series if any(v is not None for v in s.values.values())]
@@ -418,15 +425,17 @@ def _line_chart(slide, chart: "TrendChart", left, top, width, height):
     data.categories = [str(y) for y in chart.years]
     for s in series:
         data.add_series(s.label, [None if s.values[y] is None else float(s.values[y]) for y in chart.years])
-    frame = slide.shapes.add_chart(XL_CHART_TYPE.LINE_MARKERS, Emu(left), Emu(top), Emu(width), Emu(height), data)
+    frame = slide.shapes.add_chart(XL_CHART_TYPE.LINE_MARKERS, Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h), data)
+    if name:
+        frame.name = name
     c = frame.chart
-    c.font.size = Pt(11)
+    c.font.size = Pt(font_pt)
     c.font.color.rgb = GRAY
     _ea_font(c.font)
     c.has_legend = True
     c.legend.position = XL_LEGEND_POSITION.BOTTOM
     c.legend.include_in_layout = False
-    c.legend.font.size = Pt(11)
+    c.legend.font.size = Pt(font_pt)
     value_axis = c.value_axis
     value_axis.has_major_gridlines = True
     value_axis.major_gridlines.format.line.color.rgb = RGBColor(0xD9, 0xD9, 0xD9)
@@ -460,36 +469,69 @@ class DeckBuilder:
             Anomaly.run_id == run_id, Anomaly.status != "confirmed"))
         self.prs = Presentation(TEMPLATE)
         self.layouts = {layout.name: layout for layout in self.prs.slide_layouts}
+        self.layout = Layout(get_setting(session, "deck_layout"))
+        self.page_refs: list[PageRef | None] = []           # 每張投影片的邏輯頁（封面為 None）
+        self.issues: dict[int, dict[str, str]] = {}         # 投影片索引 → "類型/角色" → 放不下／字太小
+        self.removed: dict[int, list[str]] = {}             # 投影片索引 → 使用者移除的 "類型/角色"
 
-    def _slide(self, title: str, kicker: str = "", subtitle: str = ""):
-        """內容頁：章節標籤、標題、細線、副標；有待確認資料時右上角標示。"""
+    def _box(self, page: PageRef | None, page_type: str, role: str) -> Box:
+        return self.layout.box(page_type, role, page.key if page else None)
+
+    def _issue(self, slide_index: int, role: str, fits: bool, pt: float) -> None:
+        if not fits:
+            self.issues.setdefault(slide_index, {})[role] = "放不下"
+        elif pt < MIN_READABLE_PT:
+            self.issues.setdefault(slide_index, {})[role] = "字太小"
+
+    def _fitted_text(self, slide, role: str, text: str, box: Box, max_pt: float, min_pt: float, kind: str,
+                     color=GRAY, bold=False, anchor=MSO_ANCHOR.TOP, x_pad: int = 0):
+        """框內自動縮字的文字框：字級上下限乘上該類倍率，記錄放不下／字太小。"""
+        scale = self.layout.scale(kind)
+        width = max(box.w - 2 * x_pad, PT)
+        pt, fits = _fit_pt(text, width, box.h, max_pt * scale, min_pt * scale)
+        shape = _text(slide, text, box.x + x_pad, box.y, width, box.h, Pt(pt), color, bold, anchor=anchor)
+        shape.name = role
+        self._issue(len(self.prs.slides) - 1, role, fits, pt)
+        return shape
+
+    def _slide(self, title: str, kicker: str = "", subtitle: str = "", page: PageRef | None = None):
+        """內容頁：章節標籤、標題、細線、副標；有待確認資料時右上角標示。位置與字級依版面設定。"""
         slide = self.prs.slides.add_slide(self.layouts["只有標題"])
+        self.page_refs.append(page)
+        index = len(self.prs.slides) - 1
         banner_w = 4200000 if self.open_anomalies else 0
         if kicker:
-            width = CONTENT_W - banner_w - 100000
-            _text(slide, kicker, MARGIN, KICKER_Y, width, KICKER_H, _fit_size(kicker, width, KICKER_H, 12, 9), BLUE, True,
-                  anchor=MSO_ANCHOR.MIDDLE)
+            box = self._box(page, "common", "kicker")
+            if self.open_anomalies:      # 不蓋到右上角的待確認提示
+                box = box._replace(w=max(min(box.w, SLIDE_W - MARGIN - banner_w - 100000 - box.x), MIN_SIZE))
+            self._fitted_text(slide, "common/kicker", kicker, box, 12, 9, "title", BLUE, True, MSO_ANCHOR.MIDDLE)
         if self.open_anomalies:
             _text(slide, f"※本報告含 {self.open_anomalies} 項待人工確認資料", SLIDE_W - MARGIN - banner_w, KICKER_Y,
                   banner_w, KICKER_H, Pt(11), RED, True, PP_ALIGN.RIGHT, MSO_ANCHOR.MIDDLE)
+        box = self._box(page, "common", "title")
         shape = slide.shapes.title
-        shape.left, shape.top, shape.width, shape.height = Emu(MARGIN), Emu(TITLE_Y), Emu(CONTENT_W), Emu(TITLE_H)
+        shape.left, shape.top, shape.width, shape.height = Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h)
+        shape.name = "common/title"
         shape.text = title
         frame = shape.text_frame
         frame.word_wrap, frame.vertical_anchor = True, MSO_ANCHOR.MIDDLE
         frame.margin_left = frame.margin_right = 0
         frame.paragraphs[0].alignment = PP_ALIGN.LEFT
+        scale = self.layout.scale("title")
+        pt, fits = _fit_pt(title, box.w, box.h, 26 * scale, 14 * scale)
+        self._issue(index, "common/title", fits, pt)
         for run in frame.paragraphs[0].runs:
-            _font(run, _fit_size(title, CONTENT_W, TITLE_H, 26, 14), True, NAVY)
-        _rect(slide, MARGIN, RULE_Y, CONTENT_W, RULE_H, BLUE)
+            _font(run, Pt(pt), True, NAVY)
+        _rect(slide, box.x, box.y + box.h + RULE_GAP, box.w, RULE_H, BLUE)
         if subtitle:
-            _text(slide, subtitle, MARGIN, SUB_Y, CONTENT_W, SUB_H, _fit_size(subtitle, CONTENT_W, SUB_H, 12, 9), GRAY,
-                  anchor=MSO_ANCHOR.MIDDLE)
+            self._fitted_text(slide, "common/subtitle", subtitle, self._box(page, "common", "subtitle"), 12, 9, "body",
+                              anchor=MSO_ANCHOR.MIDDLE)
         return slide
 
     def _cover(self, label: str, title: str, subtitle: str):
         """封面：深藍底、白字標題；label 在標題上方，subtitle 第一行為粗體主副標，其餘為小字。"""
         slide = self.prs.slides.add_slide(self.layouts["標題投影片"])
+        self.page_refs.append(None)
         fill = slide.background.fill
         fill.solid()
         fill.fore_color.rgb = NAVY
@@ -512,8 +554,22 @@ class DeckBuilder:
             for run in para.runs:
                 _font(run, Pt(22 if i == 0 else 16), i == 0, WHITE if i == 0 else RGBColor(0xBD, 0xD7, 0xEE))
 
+    def _drop_hidden(self):
+        """移除使用者在版面編輯器裡移除的元件（排版照常計算，最後才拿掉，其他元件位置不受影響）。"""
+        for index, (slide, page) in enumerate(zip(self.prs.slides, self.page_refs)):
+            if page is None:
+                continue
+            for shape in list(slide.shapes):
+                page_type, _, role = shape.name.partition("/")
+                if page_type in ("common", page.type) and role in ROLES.get(page_type, {})                         and self.layout.hidden(page_type, role, page.key):
+                    shape._element.getparent().remove(shape._element)
+                    self.issues.get(index, {}).pop(shape.name, None)
+                    if shape.name not in self.removed.setdefault(index, []):
+                        self.removed[index].append(shape.name)
+
     def _footer(self, name: str):
         """每頁（封面除外）頁尾：細線、報告名稱、頁碼。最後統一加上才知道總頁數。"""
+        self._drop_hidden()
         slides = list(self.prs.slides)
         for n, slide in enumerate(slides[1:], start=2):
             _rect(slide, MARGIN, FOOTER_RULE_Y, CONTENT_W, 9525, RGBColor(0xBF, 0xBF, 0xBF))
@@ -522,24 +578,37 @@ class DeckBuilder:
             _text(slide, f"{n} / {len(slides)}", SLIDE_W - MARGIN - 1100000, FOOTER_Y, 1100000, FOOTER_H, Pt(9),
                   GRAY, align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
 
-    def two_column_pages(self, title: str, kicker: str, left: tuple[str, str | None], right: tuple[str, str | None]):
+    def two_column_pages(self, title: str, kicker: str, left: tuple[str, str | None], right: tuple[str, str | None],
+                         key: str = "ai_summary"):
         """兩欄頁：(欄名, 每行一點的文字)。字級由大往小縮到兩欄都放得下，仍放不下就分頁（續）。"""
-        cols = [(head, _points(text), color) for (head, text), color in ((left, YELLOW), (right, BLUE))]
-        size = COL_MAX_PT
-        while size > COL_MIN_PT and any(_points_height(pts, size, HALF_W) > COL_BODY_H for _, pts, _ in cols):
+        first = PageRef("ai_columns", key)
+        cols = []
+        for role, (head, text), color in (("left_col", left, YELLOW), ("right_col", right, BLUE)):
+            box = self._box(first, "ai_columns", role)
+            head_h = min(COL_HEAD_H, box.h)          # 框很矮時色塊不超出框
+            body = Box(box.x, box.y + head_h + COL_BODY_GAP, box.w, max(box.h - head_h - COL_BODY_GAP, PT))
+            cols.append((f"ai_columns/{role}", head, _points(text), color, box._replace(h=head_h), body))
+        scale = self.layout.scale("body")
+        size, min_size = COL_MAX_PT * scale, COL_MIN_PT * scale
+        while size > min_size and any(_points_height(pts, size, body.w) > body.h for _, _, pts, _, _, body in cols):
             size -= 1
-        chunks = [_chunk_points(pts, size, HALF_W, COL_BODY_H) for _, pts, _ in cols]
+        size = max(size, min_size)
+        chunks = [_chunk_points(pts, size, body.w, body.h) for _, _, pts, _, _, body in cols]
         for page in range(max(len(c) for c in chunks)):
-            slide = self._slide(title + ("（續）" if page else ""), kicker)
-            for (head, _, color), pages, x in zip(cols, chunks, (LEFT_X, RIGHT_X)):
-                _rect(slide, x, COL_HEAD_Y, HALF_W, COL_HEAD_H, color)
-                _text(slide, head, x + 150000, COL_HEAD_Y, HALF_W - 300000, COL_HEAD_H, Pt(20), WHITE, True,
-                      anchor=MSO_ANCHOR.MIDDLE)
+            ref = PageRef("ai_columns", key, page)
+            slide = self._slide(title + ("（續）" if page else ""), kicker, page=ref)
+            index = len(self.prs.slides) - 1
+            for (role, head, _, color, box, body), pages in zip(cols, chunks):
+                _rect(slide, box.x, box.y, box.w, box.h, color).name = role
+                head_box = box
+                self._fitted_text(slide, role, head, head_box, 20, 12, "title", WHITE, True, MSO_ANCHOR.MIDDLE,
+                                  x_pad=150000)
                 points = pages[page] if page < len(pages) else []
                 if points:
-                    _bullet_box(slide, points, x, COL_BODY_Y, HALF_W, COL_BODY_H, size, color)
-            _text(slide, AI_NOTE, MARGIN, FOOTER_RULE_Y - 40000 - AI_NOTE_H, CONTENT_W, AI_NOTE_H, Pt(11), GRAY,
-                  anchor=MSO_ANCHOR.MIDDLE)
+                    _bullet_box(slide, points, body.x, body.y, body.w, body.h, size, color).name = role
+                    self._issue(index, role, _points_height(points, size, body.w) <= body.h, size)
+            self._fitted_text(slide, "ai_columns/ai_note", AI_NOTE, self._box(ref, "ai_columns", "ai_note"), 11, 6.6,
+                              "body", anchor=MSO_ANCHOR.MIDDLE)
 
     def ai_pages(self, title: str, kicker: str, compare_kicker: str, self_head: str, draft: "SummaryDraft"):
         """AI 總結：現況／優勢 vs 挑戰／機會；有前期時再一頁 本系所（本院）變化 vs 競爭學校變化。
@@ -549,35 +618,41 @@ class DeckBuilder:
             sections = [("總結", draft.summary)]
             if draft.comparison or no_prev:
                 sections.append(("與前期比較", draft.comparison or no_prev))
-            self.text_pages(title, kicker, sections, SUMMARY_MAX_PT, SUMMARY_MIN_PT)
+            self.text_pages(title, kicker, sections, SUMMARY_MAX_PT, SUMMARY_MIN_PT, key="text_summary")
             return
-        self.two_column_pages(title, kicker, ("現況／優勢", draft.summary), ("挑戰／機會", draft.challenges))
+        self.two_column_pages(title, kicker, ("現況／優勢", draft.summary), ("挑戰／機會", draft.challenges),
+                              key="ai_summary")
         if draft.comparison or draft.rival_changes:
             self.two_column_pages(f"{title}：與前期比較", compare_kicker, (self_head, draft.comparison),
-                                  ("競爭學校變化", draft.rival_changes))
+                                  ("競爭學校變化", draft.rival_changes), key="ai_compare")
         elif no_prev:
             self.text_pages(f"{title}：與前期比較", compare_kicker, [("與前期比較", no_prev)],
-                            SUMMARY_MAX_PT, SUMMARY_MIN_PT)
+                            SUMMARY_MAX_PT, SUMMARY_MIN_PT, key="text_compare")
 
     def text_pages(self, title: str, kicker: str, sections: list[tuple[str, str]],
-                   max_pt: float = TEXT_MAX_PT, min_pt: float = TEXT_MIN_PT):
+                   max_pt: float = TEXT_MAX_PT, min_pt: float = TEXT_MIN_PT, key: str = "text_summary"):
         """文字頁：每節（小標, 內文）由上往下排；字級由 max_pt 往下縮到 min_pt，仍放不下就以段落為界分頁。"""
-        top = SUB_Y + 100000
-        avail = FOOTER_RULE_Y - 100000 - top
+        box = self._box(PageRef("text", key), "text", "body")
+        scale = self.layout.scale("body")
+        max_pt, min_pt = max_pt * scale, min_pt * scale
         size = max_pt
         while True:
-            pages = _paginate(sections, size, avail)
+            pages = _paginate(sections, size, box.h, box.w)
             if len(pages) == 1 or size <= min_pt:
                 break
             size -= 0.5
+        if size < min_pt:
+            size = min_pt
+            pages = _paginate(sections, size, box.h, box.w)
         for i, blocks in enumerate(pages):
-            slide = self._slide(title + ("（續）" if i else ""), kicker)
-            y = top
+            slide = self._slide(title + ("（續）" if i else ""), kicker, page=PageRef("text", key, i))
+            y = box.y
             for head, text in blocks:
                 pt = size + 2 if head else size
-                height = _block_height(text, pt)
-                _text(slide, text, MARGIN, y, CONTENT_W, height, Pt(pt), NAVY if head else GRAY, head)
+                height = _block_height(text, pt, box.w)
+                _text(slide, text, box.x, y, box.w, height, Pt(pt), NAVY if head else GRAY, head).name = "text/body"
                 y += height + (HEAD_GAP if head else SECTION_GAP)
+            self._issue(len(self.prs.slides) - 1, "text/body", y - SECTION_GAP <= box.y + box.h, size)
 
 
 class ReportBuilder(DeckBuilder):
@@ -600,45 +675,62 @@ class ReportBuilder(DeckBuilder):
                                report_values(session, self.run, ncu_dept, self.college, self.funding))
 
     # ---- 共用 ----
-    def _page(self, key: str, chapter: str, suffix: str = ""):
+    def _page(self, key: str, chapter: str, suffix: str = "", page_type: str = "indicator", part: int = 0):
         """依設定的文字建立內容頁：標題、章節標籤與副標都來自 report_text。"""
         kicker = f"{self.numbers[chapter]}. {self.text.kicker(chapter)}"
-        return self._slide(self.text.title(key) + suffix, kicker, self.text.field(key, "subtitle"))
+        return self._slide(self.text.title(key) + suffix, kicker, self.text.field(key, "subtitle"),
+                           PageRef(page_type, key, part))
+
+    def _here(self, role: str) -> tuple[str, Box]:
+        """目前這張投影片（最後一張）上某角色的框，回傳 ("類型/角色", 框)。"""
+        page = self.page_refs[-1]
+        return f"{page.type}/{role}", self._box(page, page.type, role)
+
+    def _notes(self, slide, formula: str | None, notes: str | None):
+        """底部：左邊是計算方式（第一行粗體藍字），右邊是資料註腳；沒有內容的不顯示。"""
+        if formula:
+            role, box = self._here("formula")
+            shape = self._fitted_text(slide, role, formula, box, 10.5, 8, "body")
+            for run in shape.text_frame.paragraphs[0].runs:
+                _font(run, bold=True, color=NAVY)
+        if notes:
+            role, box = self._here("notes")
+            self._fitted_text(slide, role, notes, box, 9.5, 8, "body")
 
     def _bottom(self, slide, key: str, warnings: list[str] | None = None):
-        """底部：左邊是計算方式，右邊是資料註腳；內容來自 report_text，清空的欄位不顯示。"""
+        """底部：內容來自 report_text，清空的欄位不顯示。"""
         formula = self.text.field(key, "formula")
-        if formula:
-            text = "計算方式\n" + formula
-            _text(slide, text, LEFT_X, NOTE_Y, HALF_W, NOTE_H, _fit_size(text, HALF_W, NOTE_H, 10.5, 8), GRAY)
-            for run in slide.shapes[-1].text_frame.paragraphs[0].runs:
-                _font(run, bold=True, color=NAVY)
         notes = "\n".join(filter(None, [self.text.field(key, "notes"), *(warnings or [])]))
-        if notes:
-            _text(slide, notes, RIGHT_X, NOTE_Y, HALF_W, NOTE_H, _fit_size(notes, HALF_W, NOTE_H, 9.5, 8), GRAY)
+        self._notes(slide, "計算方式\n" + formula if formula else None, notes)
 
-    def _label(self, slide, x, text: str):
+    def _label(self, slide, side: str, text: str):
         """表格名稱：左側藍色短條＋粗體字。"""
-        _rect(slide, x, LABEL_Y + 70000, 50000, LABEL_H - 140000, BLUE)
-        _text(slide, text, x + 120000, LABEL_Y, HALF_W - 120000, LABEL_H, Pt(15), NAVY, True,
-              anchor=MSO_ANCHOR.MIDDLE)
+        role, box = self._here(f"{side}_label")
+        _rect(slide, box.x, box.y + 70000, 50000, max(box.h - 140000, PT), BLUE).name = role
+        self._fitted_text(slide, role, text, Box(box.x + 120000, box.y, max(box.w - 120000, PT), box.h), 15, 9,
+                          "title", NAVY, True, MSO_ANCHOR.MIDDLE)
 
     def _pair(self, slide, render, indicator_id: str, sort_by: str | None = None, header_rows=1, merges=()):
-        """左：對標學校比較；右：院內系所比較。render(table) 回傳含表頭的列；兩表用同一字級，本系所列標紅。"""
+        """左：對標學校比較；右：院內系所比較。render(table) 回傳含表頭的列；兩表用同一字級，本系所列標紅。
+        兩表各自依自己的框排版。"""
         tables = []
-        for x, comparison, key, label in (
-                (LEFT_X, "benchmark", self.ncu_dept, "對標學校比較"),
-                (RIGHT_X, "college", self.college, f"{self.college}內系所比較")):
+        for side, comparison, key, label in (
+                ("left", "benchmark", self.ncu_dept, "對標學校比較"),
+                ("right", "college", self.college, f"{self.college}內系所比較")):
             table = indicator_table(self.session, self.run_id, comparison, key, indicator_id, sort_by)
             if table.rows:
                 red = [header_rows + i for i, r in enumerate(table.rows) if r.unit_id == self.unit_id]
-                tables.append((x, label, render(table), red))
-        max_height = BOTTOM - TABLE_Y
-        size = min((_fit(rows, header_rows, merges, HALF_W, max_height).size for _, _, rows, _ in tables),
-                   default=DEFAULT_MAX_SIZE)
-        for x, label, rows, red in tables:
-            self._label(slide, x, label)
-            _table(slide, rows, x, TABLE_Y, HALF_W, max_height, header_rows, merges, red, max_size=size)
+                role, box = self._here(f"{side}_table")
+                tables.append((side, label, render(table), red, role, box))
+        sizes = _sizes(self.layout.scale("table"))
+        size = min((_fit(rows, header_rows, merges, box.w, box.h, sizes).size for _, _, rows, _, _, box in tables),
+                   default=sizes[0])
+        index = len(self.prs.slides) - 1
+        for side, label, rows, red, role, box in tables:
+            self._label(slide, side, label)
+            fit = _table(slide, rows, box.x, box.y, box.w, box.h, header_rows, merges, red,
+                         sizes=[s for s in sizes if s <= size], name=role)
+            self._issue(index, role, fit.ok, fit.size)
 
     # ---- 各頁 ----
     def cover(self):
@@ -647,7 +739,7 @@ class ReportBuilder(DeckBuilder):
                     f"{self.period} 論文表現分析\n{date.today().strftime('%Y/%m/%d')}")
 
     def toc(self):
-        slide = self._slide("目錄")
+        slide = self._slide("目錄", page=PageRef("toc", "toc"))
         chapters = ["summary", "detail"]
         if self.funding.has_data:
             chapters.insert(0, "funding")
@@ -656,31 +748,46 @@ class ReportBuilder(DeckBuilder):
             sections.append(f"{self.numbers['trend']}. {TREND_CHAPTER}")
         if self.ai_text:
             sections.append(f"{self.numbers['ai']}. 總結與建議")
-        box = slide.shapes.add_textbox(Emu(MARGIN + 200000), Emu(SUB_Y + 100000), Emu(CONTENT_W - 400000),
-                                       Emu(FOOTER_RULE_Y - SUB_Y - 250000))
-        frame = box.text_frame
-        frame.word_wrap = True
-        first = True
+        # (文字, 是否為章, 前距)：本系所各指標那一節列出各指標（趨勢、AI 章在其後）
+        lines = []
         for i, section in enumerate(sections):
-            para = frame.paragraphs[0] if first else frame.add_paragraph()
-            first = False
-            para.space_before = Pt(14 if i else 0)
-            _font(para.add_run(), Pt(20), True, NAVY)
-            para.runs[0].text = section
-            if i == len(chapters) - 1:   # 本系所各指標那一節列出各指標（趨勢、AI 章在其後）
-                for key in INDICATOR_KEYS:
-                    sub = frame.add_paragraph()
-                    sub.level = 1
-                    sub.space_before = Pt(4)
-                    run = sub.add_run()
-                    run.text = f"・{self.text.toc_line(key)}"
-                    _font(run, Pt(15), False, GRAY)
+            lines.append((section, True, 14 if i else 0))
+            if i == len(chapters) - 1:
+                lines += [(f"・{self.text.toc_line(key)}", False, 4) for key in INDICATOR_KEYS]
+        page = self.page_refs[-1]
+        box = self._box(page, "toc", "body")
+        scale = self.layout.scale("body")
+        factor = scale
+
+        def height(f):
+            total = 0
+            for text, head, gap in lines:
+                pt = (20 if head else 15) * f
+                width = box.w - (0 if head else LEVEL_INDENT)
+                total += math.ceil(_em(text) * pt * PT / max(width, 1)) * pt * PT * LINE + gap * f * PT
+            return total + TEXT_INSETS
+
+        while factor > TOC_MIN * scale and height(factor) > box.h:
+            factor = max(factor * 0.95, TOC_MIN * scale)
+        shape = slide.shapes.add_textbox(Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h))
+        shape.name = "toc/body"
+        frame = shape.text_frame
+        frame.word_wrap = True
+        for i, (text, head, gap) in enumerate(lines):
+            para = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
+            if not head:
+                para.level = 1
+            para.space_before = Pt(_half(gap * factor))
+            run = para.add_run()
+            _font(run, Pt(_half((20 if head else 15) * factor)), head, NAVY if head else GRAY)
+            run.text = text
+        self._issue(len(self.prs.slides) - 1, "toc/body", height(factor) <= box.h, _half(15 * factor))
 
     def funding_page(self):
         """範例第 3 頁：學院各系所國科會及產學計畫經費年平均（資料來自經分表），本系所列標紅。"""
         t = self.funding
         n = len(t.years)
-        slide = self._page("funding", "funding")
+        slide = self._page("funding", "funding", page_type="funding")
         # 表頭附公式代號、手動分兩行，窄欄才不會被擠成一字一行
         rows = [["系所", "國科會\n件數" + ("\n(年平均)" if n > 1 else ""), "國科會\n年平均 (A)", "產學\n年平均 (B)",
                  "加總\n(C=A+B)", "單年教師數\n(D)", "師均經費\n(C/D)"]]
@@ -691,8 +798,11 @@ class ReportBuilder(DeckBuilder):
             rows.append([r.ncu_dept, count_text(r.nstc_count_avg), money(r.nstc_avg), money(r.industry_avg),
                          money(r.total_avg), _teachers(r), money(r.per_faculty)])
         # 固定欄寬比例：自動分配會把只有數字的件數欄擠得太窄
-        _table(slide, rows, MARGIN, SUMMARY_Y, CONTENT_W, BOTTOM - SUMMARY_Y, red_rows=red, max_size=FONT_SIZES[0],
-               row_max=FUNDING_ROW_MAX, ratios=FUNDING_COLS)
+        role, box = self._here("table")
+        fit = _table(slide, rows, box.x, box.y, box.w, box.h, red_rows=red,
+                     sizes=_sizes(self.layout.scale("table"), FONT_SIZES[0]), row_max=FUNDING_ROW_MAX,
+                     ratios=FUNDING_COLS, name=role)
+        self._issue(len(self.prs.slides) - 1, role, fit.ok, fit.size)
         self._bottom(slide, "funding", funding_warnings(t))
 
     def summary(self):
@@ -700,7 +810,8 @@ class ReportBuilder(DeckBuilder):
         header = [["單位", "對外/對內項目", "優質期刊", f"{self.years}年論文被引次數", "", "", "", "國際合著篇數 (師均)"],
                   ["", "", "Q1師均", "Top1%篇數 (師均)", "Top10%篇數 (師均)", "FWCI", "平均論文被引次數", ""]]
         merges = [((0, 0), (1, 0)), ((0, 1), (1, 1)), ((0, 3), (0, 6)), ((0, 7), (1, 7))]
-        max_height = BOTTOM - SUMMARY_Y
+        box = self.layout.box("summary", "table", "summary")       # 續頁與第一頁共用設定
+        sizes = _sizes(self.layout.scale("table"))
 
         def body(summaries):
             rows, red = [], set()
@@ -716,14 +827,16 @@ class ReportBuilder(DeckBuilder):
         pages = [[]]
         for _, group in groupby(summary_table(self.session, self.run_id, self.college), key=lambda s: s.dept_label):
             group = list(group)
-            if pages[-1] and not _fit(body(pages[-1] + group)[0], 2, merges, CONTENT_W, max_height).ok:
+            if pages[-1] and not _fit(body(pages[-1] + group)[0], 2, merges, box.w, box.h, sizes).ok:
                 pages.append(group)
             else:
                 pages[-1] += group
         for i, page in enumerate(pages):
-            slide = self._page("summary", "summary", "（續）" if i else "")
+            slide = self._page("summary", "summary", "（續）" if i else "", page_type="summary", part=i)
             rows, red = body(page)
-            _table(slide, rows, MARGIN, SUMMARY_Y, CONTENT_W, max_height, 2, merges, red_cells=red)
+            fit = _table(slide, rows, box.x, box.y, box.w, box.h, 2, merges, red_cells=red, sizes=sizes,
+                         name="summary/table")
+            self._issue(len(self.prs.slides) - 1, "summary/table", fit.ok, fit.size)
             self._bottom(slide, "summary")
 
     def pubs(self):
@@ -770,29 +883,27 @@ class ReportBuilder(DeckBuilder):
         ind = BY_ID[indicator_id]
         kicker = f"{self.numbers['trend']}. {self.ncu_dept}{TREND_CHAPTER}"
         slide = self._slide(f"{ind.label}{TREND_CHAPTER}", kicker,
-                            f"{self.period}　{trend_label(ind)}　{importance_note(ind)}")
+                            f"{self.period}　{trend_label(ind)}　{importance_note(ind)}",
+                            PageRef("trend", f"trend:{indicator_id}"))
         empty = []
-        for x, comparison, key, label in (
-                (LEFT_X, "benchmark", self.ncu_dept, "對標學校比較"),
-                (RIGHT_X, "college", self.college, f"{self.college}內系所比較")):
+        for side, comparison, key, label in (
+                ("left", "benchmark", self.ncu_dept, "對標學校比較"),
+                ("right", "college", self.college, f"{self.college}內系所比較")):
             chart = trend_chart(self.session, self.run_id, comparison, key, indicator_id, self.explainer,
                                 own_unit_id=self.unit_id)
             if not chart.series:
                 continue
-            self._label(slide, x, label)
+            self._label(slide, side, label)
             empty += [s.label for s in chart.series if all(v is None for v in s.values.values())]
-            _line_chart(slide, chart, x, TABLE_Y, HALF_W, BOTTOM - TABLE_Y)
+            role, box = self._here(f"{side}_chart")
+            _line_chart(slide, chart, box, _half(11 * self.layout.scale("table")), role)
         formula = ("計算方式\n" + ("依出版年分組，該年有 FWCI 論文的平均" if ind.aggregate == "mean"
                                     else f"依出版年分組，每年{ind.label}的篇數（未除以教師數）"))
-        _text(slide, formula, LEFT_X, NOTE_Y, HALF_W, NOTE_H, _fit_size(formula, HALF_W, NOTE_H, 10.5, 8), GRAY)
-        for run in slide.shapes[-1].text_frame.paragraphs[0].runs:
-            _font(run, bold=True, color=NAVY)
         notes = [f"註：{RECENT_NOTE}"] if indicator_id in CITATION_BASED else []
         if empty:
             notes.append(f"無資料（未列入圖中）：{'、'.join(dict.fromkeys(empty))}")
         notes.append(f"資料來源 Scopus、SciVal，資料取得日期 {self.notes.get('data_date', '')}；以論文出版年分年。")
-        note = "\n".join(notes)
-        _text(slide, note, RIGHT_X, NOTE_Y, HALF_W, NOTE_H, _fit_size(note, HALF_W, NOTE_H, 9.5, 8), GRAY)
+        self._notes(slide, formula, "\n".join(notes))
 
     @cached_property
     def explainer(self) -> Explainer:

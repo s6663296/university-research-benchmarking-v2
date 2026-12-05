@@ -18,6 +18,7 @@ from app.web import live
 from app.web.deps import WEB_DIR
 from app.web.routes import (
     ai_summary,
+    deck_layout,
     exports,
     funding,
     history,
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(manual.router)
     app.include_router(history.router)
     app.include_router(exports.router)
+    app.include_router(deck_layout.router)
     app.include_router(ai_summary.router)  # 要在 runs 之前，避免被 /runs/{run_id} 系列路由搶先
     app.include_router(runs.router)
     return app

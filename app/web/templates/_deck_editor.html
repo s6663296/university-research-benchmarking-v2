@@ -1,0 +1,63 @@
+{% from "_deck_slide.html" import deck_slide %}
+<div id="deck-editor" class="deck-editor" data-run="{{ run_id }}" data-deck="{{ deck }}" data-name="{{ deck_name }}"
+     data-page="{{ ref.key }}" data-part="{{ ref.part }}" data-page-type="{{ ref.type }}" data-layout="{{ layout | tojson | forceescape }}">
+  <div id="dl-context" hidden>
+    <input name="run_id" value="{{ run_id }}"><input name="deck" value="{{ deck }}"><input name="name" value="{{ deck_name }}">
+    <input name="page" value="{{ ref.key }}"><input name="part" value="{{ ref.part }}">
+  </div>
+  <div class="dl-stage">
+    {% call deck_slide(slide, number) %}
+    {% for b in boxes %}<div class="dl-box{% if b.issue %} dl-issue{% endif %}" tabindex="0" role="button" aria-label="{{ b.role }}"
+      data-role="{{ b.role }}" data-page-type="{{ b.page_type }}" data-name="{{ b.name }}" data-layer="{{ b.layer }}"
+      data-emu="{{ b.emu.x }},{{ b.emu.y }},{{ b.emu.w }},{{ b.emu.h }}"{% if b.issue %} data-issue="{{ b.issue }}"{% endif %}
+      style="{{ b.style }}">{% if b.issue %}<span class="dl-issue-text">{{ b.issue }}</span>{% endif %}</div>
+    {% endfor %}
+    {% endcall %}
+    <nav class="dl-pager" aria-label="翻頁">
+      <select class="dl-page-select" aria-label="頁面">
+        {% for p in pages %}<option value="{{ p.key }}|{{ p.part }}"{% if p.key == ref.key and p.part == ref.part %} selected{% endif %}>{{ p.label }}</option>{% endfor %}
+      </select>
+      <span class="muted">{{ number }} / {{ total }}</span>
+    </nav>
+  </div>
+  <aside class="dl-panel" aria-label="版面">
+    <div class="dl-group">
+      <select class="dl-preset" aria-label="版型">
+        <option value="">{% if not preset %}目前版面{% endif %}</option>
+        {% for p in presets %}<option value="{{ p }}"{% if p == preset %} selected{% endif %}>{{ p }}{% if p == preset and modified %}（已修改）{% endif %}</option>{% endfor %}
+      </select>
+      <div class="dl-buttons">
+        <button type="button" class="secondary" data-action="preset-apply">套用</button>
+        <button type="button" class="secondary" data-action="preset-save">另存…</button>
+        <button type="button" class="secondary" data-action="preset-overwrite"{% if not preset %} disabled{% endif %}>覆寫</button>
+        <button type="button" class="secondary" data-action="preset-delete">刪除</button>
+      </div>
+    </div>
+    <div class="dl-group dl-fonts">
+      {% for f in fonts %}<div class="dl-font" data-kind="{{ f.kind }}" data-pct="{{ f.pct }}">
+        <span>{{ {"title": "標題", "body": "內文", "table": "表格"}[f.kind] }}</span>
+        <button type="button" class="secondary" data-action="font-down" aria-label="縮小">−</button>
+        <output>{{ f.pct }}%（{{ f.pt | round(1) }}pt）</output>
+        <button type="button" class="secondary" data-action="font-up" aria-label="放大">+</button>
+      </div>{% endfor %}
+    </div>
+    <div class="dl-group">
+      <fieldset class="dl-scope">
+        <label><input type="radio" name="dl-scope" value="type" checked> 同類頁面</label>
+        <label><input type="radio" name="dl-scope" value="page"> 只有此頁</label>
+      </fieldset>
+      <div class="dl-buttons">
+        <button type="button" class="secondary" data-action="remove-box" disabled>移除</button>
+        <button type="button" class="secondary" data-action="reset-box" disabled>還原此框</button>
+        <button type="button" class="secondary" data-action="reset-all">還原全部</button>
+      </div>
+    </div>
+    {% if removed %}<div class="dl-group dl-removed">
+      {% for r in removed %}<div><s>{{ r.label }}</s>
+        <button type="button" class="secondary" data-action="restore" data-restore="{{ r.role }}" data-page-type="{{ r.page_type }}" data-name="{{ r.name }}">還原</button></div>{% endfor %}
+    </div>{% endif %}
+  </aside>
+  <dialog class="dl-dialog"><form method="dialog"><p class="dl-dialog-text"></p>
+    <input class="dl-dialog-input" aria-label="版型名稱" hidden>
+    <menu><button value="cancel" class="secondary">取消</button><button value="ok">確定</button></menu></form></dialog>
+</div>

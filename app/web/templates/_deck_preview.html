@@ -1,26 +1,3 @@
-{% macro paras(items) %}{% for p in items %}<p style="{{ p.style }}">{% for r in p.runs %}{% if r is none %}<br>{% else %}<span style="{{ r.style }}">{{ r.text }}</span>{% endif %}{% else %}<br>{% endfor %}</p>{% endfor %}{% endmacro %}
-{% for slide in slides %}
-<div class="deck-slide" style="background:{{ slide.background }}" aria-label="第 {{ loop.index }} 頁" role="img">
-  {% for el in slide.items %}
-  {% if el.kind == "box" %}<div class="ds-box" style="{{ el.style }}"></div>
-  {% elif el.kind == "text" %}<div class="ds-text" style="{{ el.style }}">{{ paras(el.paras) }}</div>
-  {% elif el.kind == "table" %}<table class="ds-table" style="{{ el.style }}">
-    <colgroup>{% for w in el.cols %}<col style="width:{{ w }}">{% endfor %}</colgroup>
-    {% for row in el.rows %}<tr style="height:{{ row.height }}">{% for cell in row.cells %}<td{% if cell.rowspan > 1 %} rowspan="{{ cell.rowspan }}"{% endif %}{% if cell.colspan > 1 %} colspan="{{ cell.colspan }}"{% endif %} style="{{ cell.style }}">{{ paras(cell.paras) }}</td>{% endfor %}</tr>
-    {% endfor %}
-  </table>
-  {% elif el.kind == "chart" %}<svg class="ds-chart" style="{{ el.style }}" viewBox="0 0 {{ el.w }} {{ el.h }}" font-size="{{ el.size }}">
-    {% for g in el.grid %}<line x1="{{ el.left }}" x2="{{ el.right }}" y1="{{ g.y }}" y2="{{ g.y }}" stroke="#d9d9d9" stroke-width=".75"/>
-    <text x="{{ el.left - 5 }}" y="{{ g.y }}" text-anchor="end" dominant-baseline="middle">{{ g.label }}</text>
-    {% endfor %}
-    <line x1="{{ el.left }}" x2="{{ el.right }}" y1="{{ el.bottom }}" y2="{{ el.bottom }}" stroke="#bfbfbf" stroke-width=".75"/>
-    {% for c in el.cats %}<text x="{{ c.x }}" y="{{ el.cat_y }}" text-anchor="middle" dominant-baseline="middle">{{ c.label }}</text>{% endfor %}
-    {% for s in el.lines %}{% for path in s.paths %}<polyline points="{{ path }}" fill="none" stroke="{{ s.color }}" stroke-width="{{ s.width }}" stroke-linejoin="round"/>{% endfor %}
-    {% for x, y in s.marks %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ s.r }}" fill="{{ s.color }}"/>{% endfor %}{% endfor %}
-    {% for d in el.legend %}<line x1="{{ d.x }}" x2="{{ d.x + 18 }}" y1="{{ d.y }}" y2="{{ d.y }}" stroke="{{ d.color }}" stroke-width="2"/><circle cx="{{ d.x + 9 }}" cy="{{ d.y }}" r="2.5" fill="{{ d.color }}"/>
-    <text x="{{ d.x + 22 }}" y="{{ d.y }}" dominant-baseline="middle">{{ d.name }}</text>{% endfor %}
-  </svg>
-  {% endif %}
-  {% endfor %}
-</div>
+{% from "_deck_slide.html" import deck_slide %}
+{% for slide in slides %}{{ deck_slide(slide, loop.index) }}
 {% endfor %}

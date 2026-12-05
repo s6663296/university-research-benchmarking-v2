@@ -229,17 +229,23 @@ def download_college_zip(request: Request, run_id: int, session: Session = Depen
     return FileResponse(zip_path, media_type="application/zip", filename=zip_path.name)
 
 
-@router.get("/runs/{run_id}/preview/college/{college}")
-def preview_college(request: Request, run_id: int, college: str, session: Session = Depends(get_session)):
-    """下載頁右側的全院總結簡報預覽。"""
+def college_builder(session: Session, run_id: int, college: str) -> CollegeReportBuilder:
+    """組好的全院總結簡報（預覽與版面編輯用）。"""
     run = _done_run(session, run_id)
     if college not in run_colleges(session, run):
         raise HTTPException(404, "這次分析沒有這個學院")
     text = _fresh_college(session, run, college)
     if text is None:
         raise HTTPException(409, NEED_SUMMARY)
-    prs = CollegeReportBuilder(session, run_id, college, text).compose()
-    return render(request, "_deck_preview.html", slides=deck_preview(prs))
+    builder = CollegeReportBuilder(session, run_id, college, text)
+    builder.compose()
+    return builder
+
+
+@router.get("/runs/{run_id}/preview/college/{college}")
+def preview_college(request: Request, run_id: int, college: str, session: Session = Depends(get_session)):
+    """下載頁右側的全院總結簡報預覽。"""
+    return render(request, "_deck_preview.html", slides=deck_preview(college_builder(session, run_id, college).prs))
 
 
 @router.get("/runs/{run_id}/college-summary/{college}")
