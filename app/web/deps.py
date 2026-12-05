@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
@@ -24,6 +25,14 @@ def split_figure(line: str) -> tuple[str, str]:
 
 
 templates.env.filters["split_figure"] = split_figure
+
+
+def ui_names(text: str) -> Markup:
+    """說明文字中的「頁面或按鈕名稱」加粗，讓人一眼看到要去哪裡、按什麼。"""
+    return Markup(re.sub(r"「[^」]+」", lambda m: f"<b>{m.group(0)}</b>", str(escape(text))))
+
+
+templates.env.filters["ui_names"] = ui_names
 
 
 def run_no(run: Run, session: Session | None = None) -> int:

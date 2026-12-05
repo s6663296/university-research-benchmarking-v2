@@ -37,6 +37,24 @@ def test_resolve_anomaly(client, web_done_run):
     assert "已確認" in r.text and "人工確認無誤" in r.text
 
 
+def test_anomaly_shows_how_to_fix(client, web_done_run):
+    from app.runs.anomaly import KIND_HINTS
+    with client.app.state.session_factory() as s:
+        ru = s.scalars(select(RunUnit).where(RunUnit.run_id == web_done_run)).first()
+        s.add(Anomaly(run_id=web_done_run, unit_id=ru.unit_id, kind="scival_missing", detail="測試", status="open"))
+        s.commit()
+    text = client.get(f"/runs/{web_done_run}", params={"ind": "anomalies"}).text
+    assert "<th>說明</th><th>解決方法</th><th>狀態</th>" in text
+    assert 'class="fix-choices"' in text and all(when in text for when, _ in KIND_HINTS["scival_missing"].choices)
+    assert "<b>「標為已確認」</b>" in text   # 頁面與按鈕名稱加粗
+
+
+def test_every_anomaly_kind_has_hint():
+    from app.runs.anomaly import KIND_HINTS, KIND_LABELS
+    assert set(KIND_HINTS) == set(KIND_LABELS)
+    assert all(h.steps or h.choices for h in KIND_HINTS.values())
+
+
 def test_notes_saved(client, web_done_run):
     r = client.post(f"/runs/{web_done_run}/notes", data={"extra": "本次為試辦"}, follow_redirects=True)
     assert "本次為試辦" in r.text and "資料取得日期" in r.text
