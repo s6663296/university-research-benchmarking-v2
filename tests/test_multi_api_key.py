@@ -201,7 +201,8 @@ async def test_waits_for_reset_only_when_every_key_is_exhausted(respx_mock, monk
     c = make(["key1", "key2"])
     c.wait_for_quota_reset = True
     assert await c.get_json(SCOPUS_PATH, {}, use_cache=False) == {"ok": 1}
-    assert len(waits) == 1 and waits[0] > 6 * 86400
+    long_waits = [s for s in waits if s > 1]     # 不算限速器請求間隔的毫秒級等待
+    assert len(long_waits) == 1 and long_waits[0] > 6 * 86400
 
 
 async def test_check_connection_checks_every_key(respx_mock):
