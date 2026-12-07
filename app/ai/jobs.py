@@ -29,6 +29,7 @@ class AiJobManager:
         self.writer_factory = writer_factory
         self.tasks: dict[int, asyncio.Task] = {}
         self.states: dict[int, JobState] = {}
+        self.refinement_history: dict[tuple[str, str, str], list[dict]] = {}
 
     def state(self, run_id: int) -> JobState | None:
         return self.states.get(run_id)
@@ -40,7 +41,8 @@ class AiJobManager:
     def any_running(self) -> bool:
         return any(not t.done() for t in self.tasks.values())
 
-    def start(self, run_id: int, only: tuple[str, str] | None = None, all_charts: bool = False) -> bool:
+    def start(self, run_id: int, only: tuple[str, str] | None = None, all_charts: bool = False,
+              *, instruction: str = "") -> bool:
         """已在跑回 False。語氣提示讀設定（AI 總結分頁的提示框會先寫回設定）。
 
         項目是 (kind, key)：kind 為 dept／college 是 AI 總結，charts 是該系所的圖表分析；
@@ -57,17 +59,18 @@ class AiJobManager:
                 todo = service.targets(session, run)
             tone, model = get_setting(session, "ai_tone_prompt"), get_setting(session, "ai_model")
         state = self.states[run_id] = JobState(total=len(todo))
-        self.tasks[run_id] = asyncio.create_task(self._run(run_id, todo, tone, model, state))
+        self.tasks[run_id] = asyncio.create_task(self._run(run_id, todo, tone, model, state, instruction))
         return True
 
-    async def _run(self, run_id: int, todo: list[tuple[str, str]], tone: str, model: str, state: JobState) -> None:
+    async def _run(self, run_id: int, todo: list[tuple[str, str]], tone: str, model: str,
+                   state: JobState, instruction: str) -> None:
         writer = None
         try:
             for kind, key in todo:
                 try:
                     if writer is None:  # 建立失敗（例如設定有誤）要記在每個項目上，畫面才看得到
                         writer = self.writer_factory()
-                    await asyncio.to_thread(self._one, run_id, kind, key, writer, tone, model)
+                    await asyncio.to_thread(self._one, run_id, kind, key, writer, tone, model, instruction)
                 except AiError as e:
                     state.errors[(kind, key)] = e.message
                 except Exception:  # 單筆非預期錯誤也不能中斷其餘項目
@@ -77,10 +80,19 @@ class AiJobManager:
         finally:
             state.finished = True
 
-    def _one(self, run_id: int, kind: str, key: str, writer: SummaryWriter, tone: str, model: str) -> None:
+    def _one(self, run_id: int, kind: str, key: str, writer: SummaryWriter,
+             tone: str, model: str, instruction: str) -> None:
         with self.session_factory() as session:
             run = session.get(Run, run_id)
             if kind == "charts":
                 charts.generate(session, run, key, writer, tone, model)
+                return
+
+            history_key = (run.uid, kind, key)
+            if instruction:
+                history = self.refinement_history.get(history_key, [])
+                turn = service.refine(session, run, kind, key, writer, tone, model, instruction, history)
+                self.refinement_history[history_key] = [*history[-4:], turn]
             else:
                 service.generate(session, run, kind, key, writer, tone, model)
+                self.refinement_history.pop(history_key, None)

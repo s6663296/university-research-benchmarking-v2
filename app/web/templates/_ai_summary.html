@@ -106,6 +106,13 @@
       <form method="post" action="/runs/{{ run.id }}/ai/generate/{{ c.kind }}/{{ c.key | urlencode }}" class="ai-generate">
         <button type="submit" class="{{ 'secondary' if c.row and not c.stale }}"{% if ai_polling %} disabled{% endif %}>{{ "重新產生" if c.row else "產生這一份" }}</button>
       </form>
+      {% if c.row and not c.stale %}
+      <form method="post" action="/runs/{{ run.id }}/ai/refine/{{ c.kind }}/{{ c.key | urlencode }}" class="ai-refine" autocomplete="off">
+        <input type="text" name="instruction" aria-label="微調要求" placeholder="輸入微調要求"
+          maxlength="{{ ai_refine_limit }}" required{% if ai_polling %} disabled{% endif %}>
+        <button type="submit" class="secondary"{% if ai_polling %} disabled{% endif %}>微調</button>
+      </form>
+      {% endif %}
       {% if c.kind == "college" and c.row and not c.stale %}
       <a class="button secondary" href="/runs/{{ run.id }}/college-summary/{{ c.key | urlencode }}">下載簡報</a>
       {% endif %}
