@@ -30,6 +30,7 @@ NEED_SUMMARY = "請先產生並確認全院總結"
 # 清單上的狀態：(簡短標籤, 樣式)
 STATUS = {"none": ("未產生", "none"), "fresh": ("已產生", "ok"), "edited": ("已修改", "ok"), "stale": ("過時", "stale")}
 STALE_TEXT = "資料已更新，總結可能過時"
+MAX_REFINEMENT_LENGTH = 2000
 
 
 def _sel(kind: str, key: str) -> str:
@@ -79,7 +80,7 @@ def ai_context(session: Session, run: Run, sel: str = "", view: str = "") -> dic
         if current["view"] == "charts":  # 圖表要載入逐篇資料，只在圖表分頁才畫
             current["charts"] = charts_context(session, run, key)
     return dict(ai_rows=rows, ai_current=current, ai_stale_text=STALE_TEXT,
-                baseline_options=baseline_choices(session, run))
+                baseline_options=baseline_choices(session, run), ai_refine_limit=MAX_REFINEMENT_LENGTH)
 
 
 def charts_context(session: Session, run: Run, dept: str) -> dict:
@@ -123,6 +124,23 @@ async def generate_one(request: Request, run_id: int, kind: str, key: str, sessi
     if (kind, key) not in service.targets(session, run):
         raise HTTPException(404, "找不到這個總結對象")
     request.app.state.ai_jobs.start(run_id, only=(kind, key))
+    return _back(run_id, kind, key)
+
+
+@router.post("/runs/{run_id}/ai/refine/{kind}/{key}")
+async def refine_summary(request: Request, run_id: int, kind: str, key: str,
+                         session: Session = Depends(get_session)):
+    run = _done_run(session, run_id)
+    if (kind, key) not in service.targets(session, run):
+        raise HTTPException(404, "找不到這個總結對象")
+    instruction = (await request.form()).get("instruction")
+    if not isinstance(instruction, str) or not instruction.strip():
+        raise HTTPException(400, "請輸入微調要求")
+    instruction = instruction.strip()
+    if len(instruction) > MAX_REFINEMENT_LENGTH:
+        raise HTTPException(400, f"微調要求最多 {MAX_REFINEMENT_LENGTH} 字")
+    if not request.app.state.ai_jobs.start(run_id, only=(kind, key), instruction=instruction):
+        raise HTTPException(409, "AI 工作處理中，請稍後再試")
     return _back(run_id, kind, key)
 
 
