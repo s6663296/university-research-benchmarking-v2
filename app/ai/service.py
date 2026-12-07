@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.ai.baseline import baseline_for
@@ -71,6 +71,44 @@ def generate(session: Session, run: Run, kind: str, key: str, writer: SummaryWri
             setattr(row, name, value)
     session.commit()
     return row
+
+
+def refine(session: Session, run: Run, kind: str, key: str, writer: SummaryWriter,
+           tone: str, model: str, instruction: str, history: list[dict]) -> dict:
+    row = _row(session, run.id, kind, key)
+    if row is None:
+        raise AiError("請先產生這份總結")
+    payload = _payload(session, run, kind, key)
+    if input_hash(payload) != row.input_hash:
+        raise AiError("資料已更新，請先重新產生總結")
+
+    run_id, row_id, version, fingerprint = run.id, row.id, row.updated_at, row.input_hash
+    current = {"現況／優勢": row.summary, "挑戰／機會": row.challenges,
+               "本系所或本院變化": row.comparison, "競爭學校變化": row.rival_changes}
+    session.rollback()  # 等待模型時不保留資料庫交易
+    system = system_prompt(kind, tone) + (
+        "\n\n這次是修訂既有總結。以「目前總結」為起點，依「本次微調要求」修改；"
+        "保留未要求變更的內容及 **紅字** 標記，回傳完整的四個欄位。"
+        "可參考近期修改與舊版。新舊要求有衝突時以本次為準。"
+        "本次要求可調整預設的語氣、重點、措辭、每欄要點數及篇幅。"
+        "數字、名次與比較結論仍必須有「指標資料」支持。"
+    )
+    draft = writer.write(system, {"指標資料": payload, "目前總結": current,
+                                  "近期微調": history, "本次微調要求": instruction})
+    if not draft.summary.strip():
+        raise AiError("Claude 回覆的總結是空白，請重試")
+
+    latest_run = session.get(Run, run_id)
+    if latest_run is None or input_hash(_payload(session, latest_run, kind, key)) != fingerprint:
+        raise AiError("微調期間資料已更新，請先重新產生總結")
+    result = session.execute(update(AiSummary).where(
+        AiSummary.id == row_id, AiSummary.updated_at == version, AiSummary.input_hash == fingerprint,
+    ).values(summary=draft.summary, challenges=draft.challenges, comparison=draft.comparison,
+             rival_changes=draft.rival_changes, model=model, edited=True, updated_at=datetime.now()))
+    if result.rowcount != 1:
+        raise AiError("微調期間總結已修改，請重新送出微調要求")
+    session.commit()
+    return {"修改前": current, "微調要求": instruction}
 
 
 def save_edit(session: Session, summary_id: int, summary: str, comparison: str | None,

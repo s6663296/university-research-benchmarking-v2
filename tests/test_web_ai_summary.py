@@ -1,11 +1,12 @@
 import io
 import time
+from threading import Event
 
 import pytest
 from pptx import Presentation
 from sqlalchemy import select
 
-from app.ai.service import AiError
+from app.ai.service import AiError, SummaryDraft
 from app.db.models import AiSummary, Result, Run
 from tests.test_ai_service import FakeWriter
 
@@ -186,6 +187,92 @@ def test_ai_tab_is_list_and_preview(client, run_id):
 def test_ungenerated_selection_offers_generate(client, run_id):
     html = client.get(f"/runs/{run_id}?ind=ai&{sel('dept', DEPT)}").text
     assert "尚未產生" in html and "產生這一份" in html and 'id="ai-edit"' not in html
+
+
+def test_summary_refinement_keeps_context_until_restart(client, run_id, settings):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    generate(client, run_id)
+    endpoint = f"/runs/{run_id}/ai/refine/dept/{DEPT}"
+    page = f"/runs/{run_id}?ind=ai&{sel('dept', DEPT)}"
+    html = client.get(page).text
+    assert html.index("重新產生</button>") < html.index('name="instruction"')
+
+    calls = []
+
+    class Writer:
+        def write(self, system, payload):
+            calls.append(payload)
+            return SummaryDraft(summary=f"微調版本 {len(calls)}", comparison=None)
+
+    def refine(browser, instruction):
+        browser.app.state.ai_jobs.writer_factory = Writer
+        response = browser.post(endpoint, data={"instruction": instruction}, follow_redirects=False)
+        assert response.status_code == 303
+        assert sel("dept", DEPT) in response.headers["location"]
+        assert not wait_job(browser, run_id).errors
+        assert f"微調版本 {len(calls)}" in browser.get(page).text
+
+    refine(client, "請縮短第一點")
+    refine(client, "保留上一輪的語氣")
+    assert f"本期摘要-{DEPT}" in str(calls[0])
+    assert "微調版本 1" in str(calls[1])
+    assert "請縮短第一點" in str(calls[1])
+    assert "指標" in str(calls[1])
+
+    college = college_of(client, run_id)
+    assert f"本期摘要-{college}" in client.get(f"/runs/{run_id}?ind=ai").text
+    with TestClient(create_app(settings)) as restarted:
+        assert "微調版本 2" in restarted.get(page).text
+        refine(restarted, "請把用詞改得更正式")
+    assert "微調版本 2" in str(calls[2])
+    assert "請縮短第一點" not in str(calls[2])
+    assert "保留上一輪的語氣" not in str(calls[2])
+
+
+def test_failed_summary_refinement_preserves_saved_text(client, run_id):
+    generate(client, run_id)
+
+    class Writer:
+        def write(self, system, payload):
+            raise AiError("模型拒絕產生這段文字")
+
+    client.app.state.ai_jobs.writer_factory = Writer
+    endpoint = f"/runs/{run_id}/ai/refine/dept/{DEPT}"
+    assert client.post(endpoint, data={"instruction": "   "}).status_code == 400
+    response = client.post(endpoint, data={"instruction": "縮短第一點"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert wait_job(client, run_id).errors
+    assert "模型拒絕產生這段文字" in client.get(f"/runs/{run_id}/ai/progress").text
+    assert f"本期摘要-{DEPT}" in client.get(f"/runs/{run_id}?ind=ai&{sel('dept', DEPT)}").text
+
+
+def test_summary_refreshes_when_refinement_finishes_during_render(client, run_id, monkeypatch):
+    from app.web.routes import runs
+
+    generate(client, run_id)
+    captured_old_summary = Event()
+    result_context = runs.result_context
+
+    class Writer:
+        def write(self, system, payload):
+            assert captured_old_summary.wait(10)
+            return SummaryDraft(summary="微調完成", comparison=None)
+
+    def finish_after_reading_summary(*args):
+        context = result_context(*args)
+        captured_old_summary.set()
+        assert not wait_job(client, run_id).errors
+        return context
+
+    client.app.state.ai_jobs.writer_factory = Writer
+    monkeypatch.setattr(runs, "result_context", finish_after_reading_summary)
+    response = client.post(f"/runs/{run_id}/ai/refine/dept/{DEPT}", data={"instruction": "縮短第一點"})
+    assert f"本期摘要-{DEPT}" in response.text
+    assert f'hx-get="/runs/{run_id}/ai/progress"' in response.text
+    assert client.get(f"/runs/{run_id}/ai/progress").headers["HX-Refresh"] == "true"
 
 
 def test_unknown_selection_falls_back_to_first(client, run_id):

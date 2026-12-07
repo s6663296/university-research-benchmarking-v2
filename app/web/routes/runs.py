@@ -315,11 +315,12 @@ def run_detail(request: Request, run_id: int, ind: str = "summary", busy: int = 
     ctx = progress_context(request, session, run)
     ctx["busy"], ctx["hl"], ctx["watch"] = bool(busy), hl, watch_url(request, session, run.id)
     if run.status == "done":
-        ctx.update(result_context(session, run, ind, sel, grp, view))
         if ind == "ai":
             from app.web.routes.ai_summary import ai_progress_context
 
+            # 先決定是否輪詢，避免讀到舊總結後工作剛好完成，頁面卻停止更新。
             ctx.update(ai_progress_context(request, run))
+        ctx.update(result_context(session, run, ind, sel, grp, view))
     return render(request, "run_detail.html", **ctx)
 
 
