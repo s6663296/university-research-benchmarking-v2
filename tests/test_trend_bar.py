@@ -6,12 +6,14 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.oxml.ns import qn
 
 from app.db.settings_store import set_setting
-from app.reports.pptx_report import (BAR_PLOT, OVERALL_NAME, RED, YEAR_COLORS, BarGroup, _bar_chart, _nice_axis,
-                                     _own_frame, build_dept_report)
+from app.reports.pptx_report import (BAR_PLOT, BAR_PLOT_CLIPPED, FRAME_RADIUS, OVERALL_NAME, RED, YEAR_COLORS, BarGroup,
+                                     _bar_chart, _clip_labels, _own_frame, _tick_format,
+                                     build_dept_report)
 from app.reports.deck_layout import DEFAULT_LAYOUT
 from app.reports.slide_preview import deck_preview
 from app.reports.tables import indicator_table
-from app.reports.trends import TREND_INDICATORS, trend_chart
+from app.reports.trends import TREND_INDICATORS, bar_axis, bar_axis_basis, trend_chart
+from app.reports.trends import nice_axis as _nice_axis
 from tests.test_pptx_report import boxes, texts_on
 
 DEPT = "資訊管理學系"
@@ -97,9 +99,11 @@ def test_frame_wraps_own_group():
               [("清華", [0.85, 1.87], 1.11), ("中央", [0.58, 1.01], 0.76), ("中興", [0.65, 0.43], 0.61)]]
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _, top = _bar_chart(slide, [2021, 2022], groups, box, "0.00", True)
-    frame = _own_frame(slide, groups, box, top, True, 11)
-    px, py, pw, ph = BAR_PLOT
+    _, top, area, box = _bar_chart(slide, [2021, 2022], groups, box, "0.00", True)
+    assert area[1::2] == BAR_PLOT[1::2]                      # 沒有極端值，不截斷（三組，寬度縮窄置中）
+    frame = _own_frame(slide, groups, box, top, True, 11, area=area)
+    assert frame.adjustments[0] == FRAME_RADIUS and frame.line.width.pt == 2
+    px, py, pw, ph = area
     band = box.w * pw / 3
     group_left = box.x + box.w * px + band
     assert group_left <= frame.left and frame.left + frame.width <= group_left + band
@@ -163,3 +167,112 @@ def test_bar_svg_old_deck_layout():
     assert svg.count("<rect") >= 4 + 1                  # 2 校 × 2 年的柱＋紅框
     assert YEAR_COLORS[0] in svg and YEAR_COLORS[1] in svg
     assert ">1.11<" in svg and ">0.76<" in svg and "空" not in svg
+
+
+def test_bar_axis_basis_ignores_single_outlier():
+    bars = [1.1, 0.6, 19.23, 0.8, 0.5, 1.6, 1.0, 0.9, 1.2, 0.7]
+    assert bar_axis_basis(bars, [4.56, 1.3, 0.9]) == 4.56 * 1.15     # Overall 點一律涵蓋，上方留標籤空間
+    assert bar_axis_basis(bars, []) == 1.6
+    assert bar_axis_basis([2.15, 0.84, 0.68, 0.62, 0.5], [0.87, 0.5]) == 2.15   # 截了也省不多，照實畫
+    assert bar_axis_basis([4.71, 2.92, 2.57, 1.2, 0.8], []) == 4.71   # 偏高但不是孤立尖峰，照實畫
+    assert bar_axis_basis([11.34, 4.15, 3.0, 2.5], []) == 4.15         # 只截孤立的那根
+    assert bar_axis_basis([11.34, 4.15, 1.2, 0.9], [2.0]) == 2.0 * 1.15  # 兩根都是尖峰都截，Overall 留空間
+    assert bar_axis_basis([9.0, 4.0, 3.9], []) == 9.0                  # 截了只省 2.25 倍，照實畫
+    assert bar_axis_basis([9, 8, 7, 6, 1, 1], []) == 9                 # 只有一根在下面不算尖峰
+    assert bar_axis_basis([], [0.8]) == 0.8 and bar_axis_basis([0, 0], []) == 0
+
+
+def test_count_bars_never_clipped():
+    assert bar_axis([179, 175, 40, 30, 12], [], 0, clip=False) == (180, 20)
+    assert bar_axis([55, 4, 3], [], 0, clip=False)[0] >= 55
+
+
+def test_tick_format():
+    assert [_tick_format(s) for s in (0.2, 0.5, 1, 5, 0.05, 10)] == ["0.0", "0.0", "0", "0", "0.00", "0"]
+
+
+def test_outlier_bar_clipped_and_labelled():
+    box = DEFAULT_LAYOUT["trend_bar"]["chart"]
+    groups = [BarGroup("清華", False, [1.1, 19.23], 4.56), BarGroup("中央", True, [0.8, 1.0], 0.89),
+              BarGroup("中興", False, [1.6, 0.9], 1.19), BarGroup("成大", False, [0.7, 1.2], 0.92)]
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    chart, top, area, box = _bar_chart(slide, [2022, 2023], groups, box, "0.00", True)
+    assert top == 6 and area[1::2] == BAR_PLOT_CLIPPED[1::2]
+    assert chart.value_axis.maximum_scale == 6 and chart.value_axis.tick_labels.number_format == "0"
+    assert list(chart.plots[0].series[1].values)[0] == 19.23           # 內嵌資料保留實際數值
+    assert _clip_labels(slide, [2022, 2023], groups, box, top, area, "0.00", 11) == ["清華 2023 年 19.23"]
+    label = next(s for s in slide.shapes if s.has_text_frame and s.text_frame.text == "19.23")
+    assert label.top + label.height <= box.y + box.h * area[1] + 1     # 在繪圖區上方
+    frame = _own_frame(slide, groups, box, top, True, 11, area=area)
+    assert frame.top >= box.y
+
+
+async def test_bar_preview_overall_keeps_two_decimals(session, done_run, tmp_path):
+    p = build(session, done_run, tmp_path)
+    fwci = deck_preview(p)[9 + 2 * TREND_INDICATORS.index("fwci")]
+    chart = next(i for i in fwci.items if i["kind"] == "chart")
+    assert all(len(t["text"].split(".")[1]) == 2 for t in chart["lines"][0]["labels"])
+
+
+def test_web_bar_svg_clips_outlier():
+    from decimal import Decimal as D
+
+    from app.reports.trends import Series, TrendChart
+    from app.web.trend_svg import bar_svg
+
+    def s(i, label, a, b, own=False):
+        return Series(i, label, own, {2022: D(a), 2023: D(b)})
+    chart = TrendChart("fwci", "benchmark", "x", [2022, 2023],
+                       [s(1, "清華", "1.1", "19.23"), s(2, "中央", "0.8", "1.0", True), s(3, "中興", "1.6", "0.9")])
+    svg = str(bar_svg(chart, {1: D("4.56"), 2: D("0.89"), 3: D("1.19")}))
+    assert 'class="clip-label"' in svg and ">19.23</text>" in svg
+    assert ">6</text>" in svg and ">20</text>" not in svg                    # 縱軸到 6，不被 19.23 撐到 20
+    assert 'rx="6"' in svg
+
+
+def test_chart_area_has_square_grey_border():
+    box = DEFAULT_LAYOUT["trend_bar"]["chart"]
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    chart, *_ = _bar_chart(slide, [2021], [BarGroup("中央", True, [1.0], None)], box, "0", False)
+    space = chart._chartSpace
+    assert space.find(qn("c:roundedCorners")).get("val") == "0"
+    ln = space.find(f"{qn('c:spPr')}/{qn('a:ln')}")
+    assert ln.find(f"{qn('a:solidFill')}/{qn('a:srgbClr')}").get("val") == "BFBFBF"
+    # 元素順序要符合 schema，PowerPoint 才開得起來
+    order = [el.tag.split("}")[1] for el in space]
+    assert order.index("roundedCorners") < order.index("chart") < order.index("spPr") < order.index("txPr")
+    item = next(i for i in deck_preview(prs)[0].items if i["kind"] == "chart")
+    assert "solid #BFBFBF" in item["style"]
+
+
+def test_few_groups_keep_normal_bar_width():
+    from app.reports.pptx_report import MIN_CHART_SHARE
+    from app.reports.trends import BAR_MIN_SLOTS, bar_span
+    assert bar_span(BAR_MIN_SLOTS) == (0, 1) and bar_span(9) == (0, 1)
+    offset, share = bar_span(1)
+    assert share == 1 / BAR_MIN_SLOTS and abs(offset * 2 + share - 1) < 1e-9      # 置中
+    box = DEFAULT_LAYOUT["trend_bar"]["chart"]
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    one = [BarGroup("國立中央大學", True, [6, 5, 3, 2, 5], None)]
+    _, top, area, frame = _bar_chart(slide, [2021, 2022, 2023, 2024, 2025], one, box, "0", False)
+    assert frame.w == int(box.w * MIN_CHART_SHARE) and abs(frame.x + frame.w / 2 - (box.x + box.w / 2)) <= 1   # 圖框縮窄置中
+    plot_w = frame.w * area[2]
+    assert abs(plot_w - box.w * BAR_PLOT[2] / BAR_MIN_SLOTS) < 2                  # 柱子跟七組時一樣粗
+    assert abs(area[0] + area[2] / 2 - 0.5) < 0.05                                 # 繪圖區大致置中
+    assert _own_frame(slide, one, box, top, False, 11, area=area) is None          # 只有本系所不圈
+
+
+def test_web_bar_svg_single_unit():
+    from decimal import Decimal as D
+
+    from app.reports.trends import Series, TrendChart
+    from app.web.trend_svg import bar_svg
+    chart = TrendChart("total", "college", "x", [2021, 2022, 2023, 2024, 2025],
+                       [Series(1, "國立中央大學", True, {y: D(v) for y, v in zip(range(2021, 2026), "65325")})])
+    svg = str(bar_svg(chart))
+    assert 'stroke="#ff0000"' not in svg
+    widths = [float(w) for w in __import__("re").findall(r'<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height', svg)]
+    assert widths and max(widths) < 30

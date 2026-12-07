@@ -114,7 +114,8 @@ def _outline(u: _Units, shape) -> str:
     except (AttributeError, ValueError):
         rounded = False
     if rounded:
-        style += f";border-radius:{u.cq(min(shape.width, shape.height) * 0.12)}"
+        radius = shape.adjustments[0] if len(shape.adjustments) else 0.16667     # PowerPoint 預設圓角
+        style += f";border-radius:{u.cq(min(shape.width, shape.height) * radius)}"
     return style
 
 
@@ -190,9 +191,24 @@ def _shows_values(series) -> bool:
     return flag is not None and flag.get("val") in ("1", "true")
 
 
+def _label_decimals(series, default: int) -> int:
+    """數值標籤的小數位數（標籤自己的格式；刻度只顯示到 0.2 這種位數，不能拿來用）。"""
+    fmt = series._element.find(f"{qn('c:dLbls')}/{qn('c:numFmt')}")
+    return _decimals(fmt.get("formatCode")) if fmt is not None else default
+
+
 def _fill_hex(series) -> str | None:
     fill = series.format.fill
     return _hex(fill.fore_color.rgb) if fill.type == MSO_FILL.SOLID else None
+
+
+def _chart_border(u: _Units, chart) -> str:
+    """圖表區的外框（c:chartSpace/c:spPr/a:ln）：有設定時加在 SVG 外圍。"""
+    ln = chart._chartSpace.find(f"{qn('c:spPr')}/{qn('a:ln')}")
+    color = ln.find(f"{qn('a:solidFill')}/{qn('a:srgbClr')}") if ln is not None else None
+    if color is None:
+        return ""
+    return f";border:{u.cq(int(ln.get('w', 9525)))} solid #{color.get('val')};box-sizing:border-box;background:#fff"
 
 
 def _chart(u: _Units, shape) -> dict:
@@ -272,12 +288,13 @@ def _chart(u: _Units, shape) -> dict:
                 current.append(p)
         width = s.format.line.width.pt if s.format.line.width else 2
         marker = s.marker.size if hasattr(s, "marker") and s.marker.size else 6
-        texts = ([dict(x=round(p[0], 1), y=round(p[1] - marker / 2 - 4, 1), text=f"{v:.{digits}f}")
+        places = _label_decimals(s, digits)
+        texts = ([dict(x=round(p[0], 1), y=round(p[1] - marker / 2 - 4, 1), text=f"{v:.{places}f}")
                   for p, v in zip(points, s.values) if p is not None] if _shows_values(s) else [])
         lines.append(dict(color=_hex(s.format.line.color.rgb) or "#7f7f7f", width=width, paths=paths,
                           marks=[(round(x, 1), round(y, 1)) for x, y in filter(None, points)], r=marker / 2,
                           labels=texts))
-    return dict(kind="chart", style=u.box(shape), w=f"{w:.1f}", h=f"{h:.1f}", size=size,
+    return dict(kind="chart", style=u.box(shape) + _chart_border(u, chart), w=f"{w:.1f}", h=f"{h:.1f}", size=size,
                 grid=[dict(y=round(ypos(t), 1), label=label) for t, label in zip(ticks, labels)],
                 left=round(left, 1), right=round(right, 1), bottom=round(bottom, 1),
                 cats=[dict(x=round(x, 1), label=c) for x, c in zip(xs, cats)], cat_y=round(cat_y, 1),
