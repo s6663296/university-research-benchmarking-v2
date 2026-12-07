@@ -49,7 +49,8 @@ from app.reports.emphasis import emphasis, plain, strip_bullet
 from app.reports.report_text import INDICATOR_KEYS, ReportText, report_values
 from app.reports.provenance import Explainer
 from app.reports.tables import IndicatorTable, Row, fmt, indicator_table, summary_table
-from app.reports.trends import CITATION_BASED, RECENT_NOTE, TREND_INDICATORS, TrendChart, trend_chart, trend_label
+from app.reports.trends import (CITATION_BASED, RECENT_NOTE, TREND_INDICATORS, TrendChart, bar_axis, bar_span,
+                                trend_chart, trend_label)
 
 if TYPE_CHECKING:
     from app.ai.service import SummaryDraft
@@ -466,18 +467,13 @@ YEAR_COLORS = ("ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "264478", "9E48
 OVERALL_COLOR = "4472C4"
 OVERALL_NAME = "Overall"
 BAR_PLOT = (0.05, 0.03, 0.935, 0.76)     # 繪圖區（不含座標軸標籤）在圖框內的位置：x、y、寬、高的比例
+BAR_PLOT_CLIPPED = (0.05, 0.09, 0.935, 0.70)   # 有柱子截斷時，繪圖區上方留一行標實際數值
+MIN_CHART_SHARE = 0.45                   # 單位少、圖框縮窄時的最小寬度（佔原本圖框的比例），圖例排得下
+FRAME_RADIUS = 0.06                      # 紅框圓角（佔短邊的比例）：小圓角，不要太可愛
+FRAME_WIDTH_PT = 2
+CHART_BORDER = "BFBFBF"                  # 整張圖外圍的細灰框：圖跟投影片背景分得開（同 Excel 圖表預設的外框）
+CHART_BORDER_EMU = 9525                  # 0.75pt
 BAR_GAP_WIDTH = 219                      # 柱組間距，同過往簡報
-
-
-def _nice_axis(hi: float, decimals: int) -> tuple[float, float]:
-    """數值軸最大值與間距：約十格以內、間距取 1/2/5 × 10^n，且不小於刻度能顯示的最小單位。"""
-    hi = max(hi, 10 ** -decimals)
-    raw = max(hi / 10, 10 ** -decimals)
-    mag = 10 ** math.floor(math.log10(raw))
-    step = next(m * mag for m in (1, 2, 5, 10) if m * mag >= raw - 1e-12)
-    if decimals == 0:
-        step = max(round(step), 1)
-    return round(math.ceil(hi / step - 1e-9) * step, decimals + 3), step
 
 
 def _el(tag: str, **attrs):
@@ -549,6 +545,24 @@ def _overall_line(chart, number_format: str, font_pt: float) -> None:
     bar.addnext(line)
 
 
+def _chart_border(chart) -> None:
+    """圖表區（整個圖框）加直角細灰框、白底。沒寫 c:roundedCorners 時 PowerPoint 預設是圓角，要明寫 0。"""
+    space = chart._chartSpace
+    for tag in ("c:roundedCorners", "c:spPr"):
+        for el in space.findall(qn(tag)):
+            space.remove(el)
+    rounded = _el("c:roundedCorners", val=0)
+    date = space.find(qn("c:date1904"))
+    if date is not None:
+        date.addnext(rounded)
+    else:
+        space.insert(0, rounded)
+    sp = _el("c:spPr")
+    _solid(sp, "FFFFFF")
+    _solid(_sub(sp, "a:ln", w=CHART_BORDER_EMU), CHART_BORDER)
+    space.find(qn("c:chart")).addnext(sp)
+
+
 def _manual_plot_area(chart, x: float, y: float, w: float, h: float) -> None:
     """繪圖區固定在圖框內的位置（不含座標軸標籤），紅框才算得出每組柱子的位置。"""
     plot_area = chart._chartSpace.find(qn("c:chart")).find(qn("c:plotArea"))
@@ -573,10 +587,30 @@ class BarGroup:
     overall: float | None            # 整期的值（只有平均類指標畫 Overall 線）
 
 
+def _bar_layout(box: Box, groups: int, clipped: bool) -> tuple[Box, tuple[float, float, float, float]]:
+    """（圖框, 繪圖區比例）。單位少時繪圖區只用 bar_span 的寬度（柱子跟七、八組時一樣粗），
+    圖框也跟著縮窄置中、邊框貼著內容，不留一大片空白；圖框至少 MIN_CHART_SHARE 寬，圖例才排得下。"""
+    px, py, pw, ph = BAR_PLOT_CLIPPED if clipped else BAR_PLOT
+    _, share = bar_span(groups)
+    if share >= 1:
+        return box, (px, py, pw, ph)
+    left, right, plot = box.w * px, box.w * (1 - px - pw), box.w * pw * share
+    width = max(left + plot + right, box.w * MIN_CHART_SHARE)
+    pad = (width - left - plot - right) / 2
+    frame = Box(int(box.x + (box.w - width) / 2), box.y, int(width), box.h)
+    return frame, ((left + pad) / width, py, plot / width, ph)
+
+
 def _bar_chart(slide, years: list[int], groups: list[BarGroup], box: Box, number_format: str,
                with_overall: bool, font_pt: float = 11, name: str = ""):
-    """橫軸為各單位，每年一根柱；with_overall 時加 Overall 折線。回傳 (chart, 數值軸最大值)。"""
+    """橫軸為各單位，每年一根柱；with_overall 時加 Overall 折線。回傳 (chart, 數值軸最大值, 繪圖區位置, 圖框)。
+    縱軸依 bar_axis_basis 排除極端值，超出縱軸的柱子截在頂端（另由 _clip_labels 標實際數值）。
+    單位少時圖框縮窄置中（見 _bar_layout），回傳的圖框給紅框與截斷標籤定位。"""
     decimals = len(number_format.split(".")[1]) if "." in number_format else 0
+    bars = [v for g in groups for v in g.values if v is not None]
+    lines = [g.overall for g in groups if with_overall and g.overall is not None]
+    top, step = bar_axis(bars, lines, decimals, with_overall)
+    box, area = _bar_layout(box, len(groups), any(v > top for v in bars))
     data = CategoryChartData(number_format=number_format)
     data.categories = [g.label for g in groups]
     for i, y in enumerate(years):
@@ -603,44 +637,82 @@ def _bar_chart(slide, years: list[int], groups: list[BarGroup], box: Box, number
         series.format.fill.fore_color.rgb = RGBColor.from_string(YEAR_COLORS[i % len(YEAR_COLORS)])
         series.format.line.fill.background()
         series.invert_if_negative = False
-    values = [v for g in groups for v in (*g.values, g.overall if with_overall else None) if v is not None]
-    top, step = _nice_axis(max(values, default=0), decimals)
     value_axis = c.value_axis
     value_axis.minimum_scale, value_axis.maximum_scale, value_axis.major_unit = 0, top, step
     value_axis.has_major_gridlines = True
     value_axis.major_gridlines.format.line.color.rgb = RGBColor(0xD9, 0xD9, 0xD9)
     value_axis.format.line.fill.background()
-    value_axis.tick_labels.number_format = number_format
+    value_axis.tick_labels.number_format = _tick_format(step)
     value_axis.tick_labels.number_format_is_linked = False
     category_axis = c.category_axis
     category_axis.format.line.color.rgb = RGBColor(0xD9, 0xD9, 0xD9)
     category_axis.has_major_gridlines = False
     if with_overall:
         _overall_line(c, number_format, font_pt * 1.25)
-    _manual_plot_area(c, *BAR_PLOT)
-    return c, top
+    _manual_plot_area(c, *area)
+    _chart_border(c)
+    return c, top, area, box
+
+
+def _tick_format(step: float) -> str:
+    """刻度只顯示到間距需要的位數（0、0.2、0.4…，不是 0.00、0.20），同過往簡報。"""
+    text = f"{step:.6f}".rstrip("0").rstrip(".")
+    return "0." + "0" * len(text.split(".")[1]) if "." in text else "0"
+
+
+def _clip_labels(slide, years: list[int], groups: list[BarGroup], box: Box, top: float, area, number_format: str,
+                 font_pt: float, name: str = "") -> list[str]:
+    """超出縱軸、截在頂端的柱子：在柱子正上方標實際數值（同柱子顏色、粗體）。回傳註腳用的「單位 年份 數值」。"""
+    decimals = len(number_format.split(".")[1]) if "." in number_format else 0
+    px, py, pw, _ = area
+    band = box.w * pw / len(groups)
+    bar = band / (len(years) + BAR_GAP_WIDTH / 100)
+    clipped = []
+    for i, g in enumerate(groups):
+        for k, v in enumerate(g.values):
+            if v is None or v <= top:
+                continue
+            center = box.x + box.w * px + band * (i + 0.5) + (k - (len(years) - 1) / 2) * bar
+            w, h = band * 0.8, font_pt * PT * 1.6
+            tb = slide.shapes.add_textbox(Emu(int(center - w / 2)), Emu(int(box.y + box.h * py - h)), Emu(int(w)),
+                                          Emu(int(h)))
+            frame = tb.text_frame
+            frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
+            frame.vertical_anchor = MSO_ANCHOR.BOTTOM
+            para = frame.paragraphs[0]
+            para.alignment = PP_ALIGN.CENTER
+            run = para.add_run()
+            run.text = f"{v:.{decimals}f}"
+            run.font.size, run.font.bold = Pt(font_pt), True
+            run.font.color.rgb = RGBColor.from_string(YEAR_COLORS[k % len(YEAR_COLORS)])
+            _ea_font(run.font)
+            if name:
+                tb.name = name
+            clipped.append(f"{g.label} {years[k]} 年 {run.text}")
+    return clipped
 
 
 def _own_frame(slide, groups: list[BarGroup], box: Box, top: float, with_overall: bool, font_pt: float,
-               name: str = ""):
+               name: str = "", area=BAR_PLOT):
     """本系所那一組柱子＋橫軸標籤外圍的紅色圓角框（過往簡報手畫的紅框）。"""
     index = next((i for i, g in enumerate(groups) if g.is_own), None)
-    if index is None or top <= 0:
+    if index is None or top <= 0 or len(groups) < 2:      # 圖上只有本系所時不用圈
         return None
-    px, py, pw, ph = BAR_PLOT
+    px, py, pw, ph = area
     band = box.w * pw / len(groups)
     left = box.x + box.w * px + band * index + band * 0.04
     values = [v for v in (*groups[index].values, groups[index].overall if with_overall else None) if v is not None]
-    peak = box.y + box.h * (py + ph * (1 - max(values, default=0) / top))
-    room = font_pt * PT * (2.6 if with_overall else 0.8)       # Overall 數值標籤在點的上方
+    peak = box.y + box.h * (py + ph * (1 - min(max(values, default=0), top) / top))
+    clipped = any(v is not None and v > top for v in groups[index].values)
+    room = font_pt * PT * (2.6 if with_overall or clipped else 0.8)   # Overall 或截斷柱的數值標籤在上方
     y = max(int(peak - room), box.y)
     bottom = box.y + box.h * (py + ph) + font_pt * PT * 2.2     # 包住橫軸標籤
     shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Emu(int(left)), Emu(y), Emu(int(band * 0.92)),
                                    Emu(int(bottom - y)))
-    shape.adjustments[0] = 0.12
+    shape.adjustments[0] = FRAME_RADIUS
     shape.fill.background()
     shape.line.color.rgb = RED
-    shape.line.width = Pt(2.5)
+    shape.line.width = Pt(FRAME_WIDTH_PT)
     shape.shadow.inherit = False
     if name:
         shape.name = name
@@ -1141,14 +1213,18 @@ class ReportBuilder(DeckBuilder):
                       for s in series]
             role, box = self._here("chart")
             font_pt = 11 * self.layout.scale("table")
+            clipped = []
             if groups:
-                _, top = _bar_chart(slide, chart.years, groups, box, number_format, mean, font_pt, role)
-                _own_frame(slide, groups, box, top, mean, font_pt, role)
+                _, top, area, box = _bar_chart(slide, chart.years, groups, box, number_format, mean, font_pt, role)
+                clipped = _clip_labels(slide, chart.years, groups, box, top, area, number_format, font_pt, role)
+                _own_frame(slide, groups, box, top, mean, font_pt, role, area)
             formula = ("計算方式\n" + ("柱：依出版年分組，該年有 FWCI 論文的平均；Overall：整個期間的 FWCI"
                                         if mean else f"依出版年分組，每年{ind.label}的篇數（未除以教師數）"))
             notes = [f"註：{RECENT_NOTE}"] if indicator_id in CITATION_BASED else []
             if empty:
                 notes.append(f"無資料（未列入圖中）：{'、'.join(empty)}")
+            if clipped:
+                notes.append(f"數值特別大、超出縱軸的柱子截在頂端，上方標實際數值：{'、'.join(clipped)}。")
             notes.append(f"資料來源 Scopus、SciVal，資料取得日期 {self.notes.get('data_date', '')}；以論文出版年分年。")
             self._notes(slide, formula, "\n".join(notes))
 

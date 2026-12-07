@@ -5,7 +5,7 @@ from html import escape
 
 from markupsafe import Markup
 
-from app.reports.trends import TrendChart, fmt_trend
+from app.reports.trends import TrendChart, bar_axis, bar_span, fmt_trend
 
 W, H = 560, 280
 PAD_L, PAD_R, PAD_T, PAD_B = 48, 28, 14, 30
@@ -88,6 +88,7 @@ YEAR_COLORS = ("#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47", "#264478",
                "#255e91")
 OVERALL_COLOR = "#4472c4"
 BW, BH = 1100, 380
+MIN_BW = 500                                         # 單位少、圖縮窄時的最小寬度，圖例排得下
 B_PAD_L, B_PAD_R, B_PAD_T, B_PAD_B = 52, 16, 30, 72
 
 
@@ -97,13 +98,18 @@ def bar_svg(chart: TrendChart, overall: dict[int, Decimal | None] | None = None)
     years = chart.years
     series = [s for s in chart.series if any(v is not None for v in s.values.values())]
     overall = overall or {}
-    values = [float(v) for s in series for v in s.values.values() if v is not None]
-    values += [float(v) for s in series if (v := overall.get(s.unit_id)) is not None]
-    top = _nice_max(max(values, default=0))
+    bars = [float(v) for s in series for v in s.values.values() if v is not None]
+    lines = [float(v) for s in series if (v := overall.get(s.unit_id)) is not None]
+    mean = ind.aggregate == "mean"
+    top, step = bar_axis(bars, lines, 2 if mean else 0, mean)   # 同簡報；極端值截在頂端另標數值
     plot_w, plot_h = BW - B_PAD_L - B_PAD_R, BH - B_PAD_T - B_PAD_B
     bottom = B_PAD_T + plot_h
     n = max(len(series), 1)
-    band = plot_w / n
+    _, share = bar_span(n)                           # 同簡報：單位少時整張圖縮窄，柱子不會胖成色塊
+    width = max(round(B_PAD_L + plot_w * share + B_PAD_R), MIN_BW)
+    plot_l = (width - plot_w * share - B_PAD_L - B_PAD_R) / 2 + B_PAD_L
+    plot_r = plot_l + plot_w * share
+    band = plot_w * share / n
     gap = 2.19                                       # 柱組間距（柱寬倍數），同過往簡報
     bar = band / (len(years) + gap)
 
@@ -111,15 +117,14 @@ def bar_svg(chart: TrendChart, overall: dict[int, Decimal | None] | None = None)
         return B_PAD_T + plot_h * (1 - min(v, top) / top)
 
     def cx(i: int) -> float:
-        return B_PAD_L + band * (i + 0.5)
+        return plot_l + band * (i + 0.5)
 
-    fmt = (lambda v: f"{v:.2f}") if ind.aggregate == "mean" else (lambda v: f"{v:g}")
-    parts = [f'<svg class="trend-chart bar" viewBox="0 0 {BW} {BH}" role="img" '
+    parts = [f'<svg class="trend-chart bar" viewBox="0 0 {width} {BH}" style="max-width:{width}px" role="img" '
              f'aria-label="{escape(ind.label)}逐年直條圖">']
-    for k in range(5):
-        v = top * k / 4
-        parts.append(f'<line x1="{B_PAD_L}" x2="{BW - B_PAD_R}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
-                     f'<text x="{B_PAD_L - 6}" y="{y(v) + 4:.1f}" text-anchor="end">{fmt(v)}</text>')
+    for k in range(round(top / step) + 1):
+        v = k * step
+        parts.append(f'<line x1="{plot_l:.1f}" x2="{plot_r:.1f}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
+                     f'<text x="{plot_l - 6:.1f}" y="{y(v) + 4:.1f}" text-anchor="end">{round(v, 6):g}</text>')
     for i, s in enumerate(series):
         left = cx(i) - len(years) * bar / 2
         for k, yr in enumerate(years):
@@ -130,6 +135,10 @@ def bar_svg(chart: TrendChart, overall: dict[int, Decimal | None] | None = None)
             parts.append(f'<rect x="{left + k * bar:.1f}" y="{y(float(v)):.1f}" width="{bar:.1f}" '
                          f'height="{bottom - y(float(v)):.1f}" fill="{YEAR_COLORS[k % len(YEAR_COLORS)]}">'
                          f'<title>{escape(tip)}</title></rect>')
+            if float(v) > top:                      # 截斷的柱子：頂端上方標實際數值
+                parts.append(f'<text x="{left + (k + 0.5) * bar:.1f}" y="{B_PAD_T - 6}" text-anchor="middle" '
+                             f'class="clip-label" fill="{YEAR_COLORS[k % len(YEAR_COLORS)]}">'
+                             f'{fmt_trend(Decimal(v), ind)}</text>')
         weight = ' style="font-weight:700;fill:#c00000"' if s.is_ncu else ""
         parts.append(f'<text x="{cx(i):.1f}" y="{bottom + 18}" text-anchor="middle"{weight}>{escape(s.label)}</text>')
     points = [(cx(i), y(float(v)), v) for i, s in enumerate(series) if (v := overall.get(s.unit_id)) is not None]
@@ -141,19 +150,20 @@ def bar_svg(chart: TrendChart, overall: dict[int, Decimal | None] | None = None)
                          f'<text x="{px:.1f}" y="{py - 9:.1f}" text-anchor="middle" class="overall-label">'
                          f'{fmt_trend(Decimal(v), ind)}</text>')
     own = next((i for i, s in enumerate(series) if s.is_ncu), None)
-    if own is not None:
-        group = [float(v) for v in series[own].values.values() if v is not None]
+    if own is not None and len(series) > 1:            # 圖上只有本系所時不用圈
+        group = [min(float(v), top) for v in series[own].values.values() if v is not None]
         if (v := overall.get(series[own].unit_id)) is not None:
             group.append(float(v))
-        peak = y(max(group, default=0)) - (28 if points else 10)
+        clipped = any(v >= top for v in group)
+        peak = y(max(group, default=0)) - (28 if points or clipped else 10)
         top_y = max(peak, 2)
         parts.append(f'<rect x="{cx(own) - band * 0.46:.1f}" y="{top_y:.1f}" width="{band * 0.92:.1f}" '
-                     f'height="{bottom + 28 - top_y:.1f}" rx="12" fill="none" stroke="#ff0000" stroke-width="3"/>')
+                     f'height="{bottom + 28 - top_y:.1f}" rx="6" fill="none" stroke="#ff0000" stroke-width="2.5"/>')
     # 圖例：每年一個色塊，平均類指標加 Overall
     items = [(str(yr), YEAR_COLORS[k % len(YEAR_COLORS)], "bar") for k, yr in enumerate(years)]
     if points:
         items.append(("Overall", OVERALL_COLOR, "line"))
-    lx = BW / 2 - len(items) * 70 / 2
+    lx = width / 2 - len(items) * 70 / 2
     ly = BH - 14
     for label, color, kind in items:
         if kind == "bar":
