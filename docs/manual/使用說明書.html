@@ -59,6 +59,7 @@ table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.55}
 th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
 th{font-weight:700;border-bottom:2px solid var(--ink);white-space:nowrap}
 td:first-child{white-space:nowrap;font-weight:500}
+kbd{font:500 13px/1.3 inherit;padding:1px 6px;border:1px solid #b9c2cc;border-bottom-width:2px;border-radius:4px;background:#fff;white-space:nowrap}
 code{font-size:14px;background:var(--tint);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
 .faq details{border-bottom:1px solid var(--line);padding:12px 0}
 .faq summary{cursor:pointer;font-weight:700}
@@ -107,7 +108,7 @@ a{color:inherit}
       <li><a href="#s5"><span class="dot">5</span><b>取指標</b><small>系統自動向 Scopus／SciVal 抓資料</small></a></li>
       <li><a href="#s5"><span class="dot">6</span><b>排除自我引用</b><small>系統自動處理</small></a></li>
       <li><a href="#s6"><span class="dot">7</span><b>計算與異常確認</b><small>處理「待確認」的項目</small></a></li>
-      <li><a href="#s8"><span class="dot">8</span><b>產出</b><small>下載簡報、Excel、資料包</small></a></li>
+      <li><a href="#s8"><span class="dot">8</span><b>產出</b><small>預覽、調整版面，下載簡報、Excel、資料包</small></a></li>
     </ol>
     <div class="phases"><span>準備資料（每學期或資料更新時做一次）</span><span>設定分析</span><span>系統執行 → 你確認結果 → 下載</span></div>
   </div>
@@ -124,8 +125,10 @@ a{color:inherit}
   <a href="#s5">5–6. 執行分析</a>
   <a href="#s6">7. 計算與異常確認</a>
   <a href="#s7">結果頁的各分頁</a>
+  <a href="#ev">查數字的來源</a>
   <a href="#ai">AI 總結與圖表分析</a>
   <a href="#s8">8. 下載產出</a>
+  <a href="#layout">調整簡報版面</a>
   <a href="#other">簡報文字、信件範本、版本紀錄</a>
   <a href="#settings">設定</a>
   <a href="#ind">指標與計算方式</a>
@@ -156,7 +159,7 @@ a{color:inherit}
     <li>回到 <span class="path">首頁</span>，在「API 連線狀態」按 <span class="ui">檢查連線</span>，確認連得上，並看各組 Key 剩下的額度。</li>
   </ol>
   <h3>首頁與選單</h3>
-  <p>上方選單依序是：<span class="path">首頁</span>、<span class="path">對標學校資料表</span>、<span class="path">教師人數統計表</span>、<span class="path">計畫經費統計表</span>、<span class="path">分析設定</span>、<span class="path">簡報目錄與備註</span>、<span class="path">信件範本</span>、<span class="path">版本紀錄</span>、<span class="path">設定</span>。</p>
+  <p>上方選單依序是：<span class="path">首頁</span>、<span class="path">對標學校資料表</span>、<span class="path">教師人數統計表</span>、<span class="path">計畫經費統計表</span>、<span class="path">分析設定</span>、<span class="path">簡報目錄與備註</span>、<span class="path">信件範本</span>、<span class="path">版本紀錄</span>、<span class="path">設定</span>、<span class="path">說明書</span>。左上角的 <span class="ui">←</span> 回到首頁。</p>
   <p>首頁有三塊：</p>
   <ul>
     <li><strong>流程卡</strong>：就是上面那 8 個步驟。每一步會顯示狀態：✔ 完成、● 進行中（會顯示百分比）、! 有需要注意的地方、✖ 錯誤，數字表示還沒做。<strong>點任一步就會跳到處理那一步的頁面。</strong>右下角有 <span class="ui">▶ 開始分析</span>、<span class="ui">❚❚ 暫停</span>、<span class="ui">▶ 繼續</span>、<span class="ui">停止</span> 和 <span class="ui">⚙</span>（分析設定）。每次開啟系統，三份匯入資料都從空白開始。流程卡下方會詢問是否帶入上次的資料（滑鼠移上去可看檔名與年度），按 <span class="ui">帶入</span> 沿用，按 <span class="ui">略過</span> 改為重新匯入；下次開啟系統會再詢問。</li>
@@ -170,8 +173,14 @@ a{color:inherit}
   <p class="point">告訴系統要比較哪些學校、哪些系所，以及各系所在 Scopus 上的英文名稱。</p>
   <h3>操作</h3>
   <ol>
-    <li>到 <span class="path">對標學校資料表</span>，在「匯入」選擇最新的 <code>中大與他校mapping表.xlsx</code>，按 <span class="ui">上傳</span>。</li>
-    <li>看「檢查結果」：<strong>有錯誤時要先修正 Excel 再重新上傳</strong>，首頁第 1 步會顯示幾項錯誤。</li>
+    <li>到 <span class="path">對標學校資料表</span>，在「匯入」選擇最新的 <code>中大與他校mapping表.xlsx</code>，按 <span class="ui">上傳</span>。第一次做表可以先按 <span class="ui">下載空白範本</span>，照範本的欄位填。上傳後，「匯入」下方會顯示目前使用的檔名和匯入時間。</li>
+    <li>看「檢查結果」，每一項會標出等級、分頁和列號：
+      <ul>
+        <li><strong>錯誤</strong>：一定要先修正 Excel 再重新上傳，首頁第 1 步會顯示幾項錯誤。</li>
+        <li><strong>提醒</strong>：不擋分析，但請看一下是不是真的要這樣填。</li>
+      </ul>
+    </li>
+    <li>「單位清單」列出系統讀到的所有單位，可以用上方選單只看某一所學校，核對中英文系名有沒有讀對。</li>
     <li>名稱相近的機構（例如台大與台科大、台大醫院）由系統在開始分析時自動用 Scopus 機構代碼區分，平常不必處理。只有系統判斷不了時，頁面才會出現「指定 Scopus 機構代碼」，在該列輸入代碼後按 <span class="ui">指定</span>，輸入框會列出候選機構和篇數。</li>
   </ol>
   <h3>Excel 格式</h3>
@@ -214,9 +223,10 @@ a{color:inherit}
   <h2><span class="n">3</span>計畫經費統計表（選填）</h2>
   <p class="point">有上傳的話，簡報會多一章「國科會及產學計畫經費年平均」；沒上傳就略過，不影響其他內容。</p>
   <ol>
-    <li>從計畫管理系統匯出「計畫基本資料」xlsx。</li>
+    <li>從計畫管理系統匯出「計畫基本資料」xlsx。不確定格式時，可以在頁面上按 <span class="ui">下載空白範本</span> 對照。</li>
     <li>到 <span class="path">計畫經費統計表</span>，按 <span class="ui">上傳</span>。可以分年度上傳多個檔案，同一年度以最後上傳的為準。</li>
-    <li>「已匯入」列出已上傳的檔案，傳錯可以按 <span class="ui">刪除</span>。「各系所經費」可以先核對數字。</li>
+    <li>「已匯入」列出已上傳的檔案、包含的年度與計畫數。「採用年度」是這個檔案目前被採用的年度；顯示「已被較新的檔案取代」表示同年度有更新的檔案。傳錯可以按 <span class="ui">刪除</span>。</li>
+    <li>「各系所經費」依系所、年度列出國科會與產學的件數和經費，可以先核對數字。「其他（不計入）」是不屬於這兩類、不會算進簡報的計畫。</li>
   </ol>
   <ul>
     <li>以「計畫主持人主聘單位二級」對應中大系所；只計國科會計畫和產學合作計畫。</li>
@@ -242,10 +252,11 @@ a{color:inherit}
     <tbody>
       <tr><td data-l="選項">對標學校比較</td><td data-l="意思">中大系所跟他校對應系所比較</td><td data-l="怎麼設定">在學校表格勾選每個系所要比較的學校。點欄標題會套用到全部系所，點列標題會勾選或取消該系所的全部學校</td></tr>
       <tr><td data-l="選項">院內比較</td><td data-l="意思">同一學院內各系所互相比較</td><td data-l="怎麼設定">勾選要納入的系所；<span class="ui">全選</span> 或 <span class="ui">只留本次系所</span></td></tr>
-      <tr><td data-l="選項">自訂比較</td><td data-l="意思">自己挑任意單位放在一起比較</td><td data-l="怎麼設定">勾選要放進來的單位</td></tr>
+      <tr><td data-l="選項">自訂比較</td><td data-l="意思">自己挑任意單位放在一起比較</td><td data-l="怎麼設定">勾選要放進來的單位，上方可以輸入學校或系所名稱搜尋。<strong>自訂比較只出現在網頁和 Excel，不會放進簡報</strong>（標示「不含簡報」）</td></tr>
     </tbody>
   </table></div>
-  <p>設定好按 <span class="ui">開始分析</span>。</p>
+  <p>表格上方會顯示目前「已選」幾個系所。設定好按 <span class="ui">開始分析</span>，系統會帶你回首頁看進度。</p>
+  <div class="note"><p>對標學校表格裡，顯示「—」沒有勾選框的格子，表示對標學校資料表上該校沒有對應的系所（填了 <code>x</code> 或留空）。要加進來，請先修改對標學校資料表重新上傳。</p></div>
   <div class="note"><p>每次分析都要重新選一次設定，系統不會自動沿用上一次，避免用錯舊設定。</p></div>
 </section>
 
@@ -271,19 +282,37 @@ a{color:inherit}
 
 <section id="s6">
   <h2><span class="n">7</span>計算與異常確認</h2>
-  <p class="point">查不到資料或數字異常時，系統不會當成 0，而是標成「待確認」，要你逐一看過。</p>
+  <p class="point">查不到資料或數字異常時，系統不會當成 0，而是標成「待確認」，要你逐一看過。每一列都附有「解決方法」，照著做就好。</p>
   <ol>
-    <li>開啟該次分析的結果頁，切到 <span class="ui">待確認（n）</span> 分頁，括號裡是還沒處理的數量。</li>
-    <li>每一列有類型、單位和說明。先按 <span class="ui">重新抓取</span> 試一次，系統抓完會告訴你：
+    <li>開啟該次分析的結果頁，切到 <span class="ui">待確認（n）</span> 分頁，括號裡是還沒處理的數量（還有沒處理的項目時，分頁標籤會特別標示）。</li>
+    <li>每一列有：類型、單位、說明、<strong>解決方法</strong>、狀態和處理按鈕。先看「解決方法」欄：
+      <ul>
+        <li>有編號的步驟要<strong>照順序做</strong>。</li>
+        <li>粗體開頭的兩個選項是<strong>依情況二選一</strong>，例如「有原因」或「找不到原因」。</li>
+        <li>最下面的灰字是原因或例外情況。</li>
+      </ul>
+    </li>
+    <li>需要重抓的，按 <span class="ui">重新抓取</span>，系統只重抓這個單位，抓完會告訴你：
       <ul>
         <li><strong>✓ 已解決／已補齊</strong>：問題沒了。</li>
         <li><strong>結果相同，可標為已確認</strong>：重抓也一樣，代表資料本來就是這樣。</li>
         <li><strong>結果相同：SciVal 尚未收錄</strong>：論文太新，要等 SciVal 每週更新後再抓。</li>
       </ul>
     </li>
-    <li>確認沒問題後，在備註欄寫下原因（例如「該系 2022 年才成立」），按 <span class="ui">標為已確認</span>。</li>
+    <li>確認沒問題後，在「備註」欄寫下原因（例如「該系 2022 年才成立」），按 <span class="ui">標為已確認</span>。狀態會變成「已確認」並顯示你寫的備註，「解決方法」欄也會收起來。</li>
   </ol>
   <p>全部處理完，首頁第 7 步就會變成 ✔。</p>
+  <h3>五種待確認類型與處理方式</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>類型</th><th>代表什麼</th><th>怎麼處理</th></tr></thead>
+    <tbody>
+      <tr><td data-l="類型">Scopus 查到 0 篇</td><td data-l="代表什麼">用對標學校資料表上的英文系名查不到任何論文</td><td data-l="怎麼處理">到 <span class="path">對標學校資料表</span> 核對英文系名，改好後到 <span class="path">分析設定</span> 重新建立分析。這個系確實沒有論文（例如剛成立）的話，在備註寫原因，按 <span class="ui">標為已確認</span></td></tr>
+      <tr><td data-l="類型">篇數與上一版差異過大</td><td data-l="代表什麼">跟上一次完成的分析相比，篇數變化超過門檻（門檻在 <span class="path">設定</span> 的「篇數變化門檻」）</td><td data-l="怎麼處理">有原因（系所合併、改名）：備註寫原因，按 <span class="ui">標為已確認</span>。找不到原因：核對英文系名，再重新建立分析</td></tr>
+      <tr><td data-l="類型">缺教師數</td><td data-l="代表什麼">這個單位沒有教師數，師均無法計算</td><td data-l="怎麼處理">到 <span class="path">教師人數統計表</span> 填上人數，再到 <span class="path">分析設定</span> 重新建立分析。<strong>按「重新抓取」不會補上教師數</strong></td></tr>
+      <tr><td data-l="類型">抓取失敗</td><td data-l="代表什麼">向 API 取資料時出錯</td><td data-l="怎麼處理">按 <span class="ui">重新抓取</span> 再試一次；確認在校內網路或已連 VPN；回首頁按 <span class="ui">檢查連線</span>。還是失敗，把「說明」欄的文字傳給系統管理人員</td></tr>
+      <tr><td data-l="類型">SciVal 缺少部分論文</td><td data-l="代表什麼">Scopus 查到的論文中，有幾篇 SciVal 還沒有指標（說明欄會列出 EID）</td><td data-l="怎麼處理">不急：一週後再按 <span class="ui">重新抓取</span>。急著出報告：備註寫「SciVal 尚未收錄」，按 <span class="ui">標為已確認</span>。篇數少時對結果影響很小</td></tr>
+    </tbody>
+  </table></div>
 </section>
 
 <section id="s7">
@@ -302,6 +331,25 @@ a{color:inherit}
       <tr><td data-l="分頁">下載</td><td data-l="內容">見第 8 步</td></tr>
     </tbody>
   </table></div>
+  <p>表格中藍色粗體的列是中大的系所。逐年趨勢有多個比較群組時，上方會有群組分頁可以切換；最近一兩年的論文被引時間還短，圖下方會加註說明。</p>
+</section>
+
+<section id="ev">
+  <h2>查數字的來源</h2>
+  <p class="point">結果頁表格裡的每個數字都查得到怎麼來的，核對數字或回答系所疑問時用。</p>
+  <ol>
+    <li>滑鼠停在數字上（或用 <kbd>Tab</kbd> 移到該格），會跳出說明框：這格的<strong>公式</strong>、<strong>代入</strong>的數字、資料來源，以及系統重算後是否與存檔值相符。</li>
+    <li>點一下該格（或按 <kbd>Enter</kbd>），右側會打開「來源明細」：
+      <ul>
+        <li><strong>篇數、Top 1%、FWCI 等論文指標</strong>：列出 Scopus 查詢條件和<strong>逐篇論文</strong>，每篇標出是否 Q1、Top 1%、Top 10%、國際合著、FWCI、被引數，以及 SciVal 有沒有資料。點 EID 會在 Scopus 網站打開該篇論文。</li>
+        <li><strong>教師數</strong>：列出教育部對應明細（學年、學校、系所代碼與名稱、人數）。</li>
+        <li><strong>名次</strong>：列出同組各單位的值與名次。</li>
+      </ul>
+    </li>
+    <li>按 <span class="ui">關閉</span> 或 <kbd>Esc</kbd> 關掉明細。排名總表裡的名次點下去，會直接跳到該指標分頁並標出那一列。</li>
+  </ol>
+  <p>觸控螢幕：點第一下顯示說明框，再點一次進入明細。</p>
+  <div class="warn"><p><strong>重算值與存檔值不符：</strong>結果頁最上方若出現紅色提示「有 n 格重算值與存檔值不符」，表示計算之後資料或系統有變動。提示會列出是哪幾格，點連結可以跳過去；請到 <span class="ui">待確認</span> 分頁或該單位按 <span class="ui">重新抓取</span>，或重新建立分析。</p></div>
 </section>
 
 <section id="ai">
@@ -313,7 +361,8 @@ a{color:inherit}
     <li>上方「比較基準」選要跟哪一次分析比較。預設 <span class="ui">自動（上一期）</span>，會挑同一系所上一個期間的分析；沒有前期就只寫現況。</li>
     <li>按 <span class="ui">全部產生</span>，系統會在背景寫這次分析的每個系所和每個學院，畫面會顯示進度。<strong>再按一次會全部重寫，並覆蓋你改過的文字。</strong></li>
     <li>左邊點選系所或學院，右邊會顯示兩欄：<strong>現況／優勢</strong>、<strong>挑戰／機會</strong>。有前期資料時，下面還有<strong>本系所（本院）變化</strong>、<strong>競爭學校變化</strong>。紅字是 AI 標出的重點。</li>
-    <li>要修改就按編輯，改完按 <span class="ui">儲存</span>；不滿意可以按 <span class="ui">重新產生</span>，只重寫這一份。</li>
+    <li>要修改就按編輯，改完按 <span class="ui">儲存</span>；不滿意可以按 <span class="ui">重新產生</span>，只重寫這一份。還沒產生過的系所會顯示 <span class="ui">產生這一份</span>。</li>
+    <li>學院的全院總結確認好之後，旁邊會出現 <span class="ui">下載簡報</span>，可以直接下載該學院的全院總結簡報。</li>
   </ol>
   <div class="warn">
     <p><strong>以下情況不會放進簡報：</strong></p>
@@ -330,7 +379,8 @@ a{color:inherit}
     <li><strong>逐年趨勢</strong> 3 張：每張兩個指標的線圖，上方有圖表說明，下方有紅框重點。</li>
     <li><strong>兩期比較表</strong>與<strong>兩期泡泡圖</strong>：要有前期資料才會出現。</li>
   </ul>
-  <p>按 <span class="ui">產生圖表分析</span> 只產生這個系所；上方的 <span class="ui">全部產生圖表分析</span> 會依序產生每個系所。<span class="ui">編輯圖表說明</span> 可以改文字，<span class="ui">下載圖片</span> 存成 PNG。</p>
+  <p>按 <span class="ui">編輯圖表說明</span> 後，可以在「圖表說明」、「紅框重點」（泡泡圖下方，每行一句）等欄位修改文字，按 <span class="ui">儲存</span> 重畫圖片，或按 <span class="ui">取消</span> 放棄修改。</p>
+  <p>按 <span class="ui">產生圖表分析</span> 只產生這個系所；上方的 <span class="ui">全部產生圖表分析</span> 會依序產生每個系所。<span class="ui">下載圖片</span> 存成 PNG。</p>
   <div class="note"><p>圖表分析的圖片<strong>不會</strong>放進系所簡報，要用的話自己下載 PNG 貼到簡報裡。它跟 AI 總結分開產生，互不影響。</p></div>
   <h3>AI 的語氣與模型</h3>
   <p>到 <span class="path">設定</span> 的「Claude API」，可以換模型、調整思考程度，或修改「提示詞」來改變寫作風格，改完按 <span class="ui">儲存</span>。提示詞清空會回到預設。</p>
@@ -338,17 +388,25 @@ a{color:inherit}
 
 <section id="s8">
   <h2><span class="n">8</span>下載產出</h2>
-  <p class="point">在結果頁切到 <span class="ui">下載</span>。</p>
+  <p class="point">在結果頁切到 <span class="ui">下載</span>。左邊是各種檔案，右邊是簡報預覽。</p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>項目</th><th>內容</th><th>怎麼下載</th></tr></thead>
     <tbody>
-      <tr><td data-l="項目">寄給各系所的資料</td><td data-l="內容">每個系所一包：給主任所長的信件（Word）、對標學校確認表、教師人數確認表、系所簡報</td><td data-l="怎麼下載">各系所 <span class="ui">下載 zip</span>，或 <span class="ui">下載全部系所</span>（每個系所一個資料夾）</td></tr>
-      <tr><td data-l="項目">簡報</td><td data-l="內容">每個系所一份 PowerPoint；有確認過的 AI 總結會放在最後一章「總結與建議」</td><td data-l="怎麼下載">點系所名稱，或 <span class="ui">下載全部簡報（zip）</span></td></tr>
-      <tr><td data-l="項目">全院總結簡報（AI）</td><td data-l="內容">每個學院一份，整理全院表現。不會放進任何系所簡報</td><td data-l="怎麼下載">要先在 AI 總結產生並確認全院總結，才能下載</td></tr>
-      <tr><td data-l="項目">Excel</td><td data-l="內容">整次分析的所有表格，含計畫經費、逐年趨勢工作表</td><td data-l="怎麼下載"><span class="ui">下載 xlsx</span></td></tr>
+      <tr><td data-l="項目">寄給各系所的資料</td><td data-l="內容">每個系所一包：給主任所長的信件（Word）、對標學校確認表、教師人數確認表、系所簡報</td><td data-l="怎麼下載">各系所 <span class="ui">下載 zip</span>，或 <span class="ui">下載全部系所 zip</span>（每個系所一個資料夾）</td></tr>
+      <tr><td data-l="項目">簡報</td><td data-l="內容">每個系所一份 PowerPoint；有確認過的 AI 總結會放在最後一章「總結與建議」</td><td data-l="怎麼下載">各系所 <span class="ui">下載 pptx</span>，或 <span class="ui">下載全部簡報 zip</span>。點系所名稱只會在右邊預覽，不會下載</td></tr>
+      <tr><td data-l="項目">全院總結簡報（AI）</td><td data-l="內容">每個學院一份，整理全院表現。不會放進任何系所簡報</td><td data-l="怎麼下載">要先在 AI 總結產生並確認全院總結；可以下載的學院會變成可點選，旁邊有 <span class="ui">下載 pptx</span>，也可以 <span class="ui">下載全院總結簡報 zip</span></td></tr>
+      <tr><td data-l="項目">Excel</td><td data-l="內容">整次分析的所有表格，含自訂比較、計畫經費、逐年趨勢工作表</td><td data-l="怎麼下載"><span class="ui">下載 xlsx</span></td></tr>
     </tbody>
   </table></div>
-  <h3>兩份確認表怎麼填</h3>
+  <p>系所多時，zip 要一點時間產生，按鈕會顯示進度，完成後自動下載。</p>
+  <h3>簡報預覽</h3>
+  <ul>
+    <li>右邊一開始顯示第一個系所的簡報，往下捲可以看每一頁。</li>
+    <li>點左邊的系所名稱（或可點選的學院名稱）換成那一份。</li>
+    <li>預覽跟下載的 pptx 出自同一份內容，<strong>預覽看到的就是下載會拿到的</strong>，下載前可以先在這裡檢查。</li>
+    <li>要改版面，按預覽上方的 <span class="ui">編輯版面</span>，見下一章。</li>
+  </ul>
+<h3>兩份確認表怎麼填</h3>
   <p>表裡<strong>灰底</strong>是系統填好的，<strong>黃底</strong>請系所填寫：</p>
   <ul>
     <li><strong>對標學校確認表</strong>：系所填「是否合宜」、「建議調整的學校／系所」、「修正或新增的英文名稱」（多個以分號分隔）。</li>
@@ -357,14 +415,88 @@ a{color:inherit}
   <p>系所回傳後，把修正內容更新到對標學校資料表和教師人數，再重新跑一次分析。</p>
 </section>
 
+<section id="layout">
+  <h2>調整簡報版面</h2>
+  <p class="point">直接在預覽上拖拉表格、圖表、文字框，調整位置、大小和字級。改一次，所有系所簡報和全院總結簡報都會套用，不用下載後一份一份改。</p>
+  <div class="note"><p>版面設定是全系統共用的：之後所有分析的預覽、單檔下載、zip 下載都會用同一份版面，包括已經跑完的舊分析重新下載時。簡報上的<strong>文字內容</strong>不在這裡改，請到 <span class="path">簡報目錄與備註</span>。</p></div>
+
+  <h3>進入與離開</h3>
+  <ol>
+    <li>在 <span class="ui">下載</span> 分頁，按簡報預覽上方的 <span class="ui">編輯版面</span>。</li>
+    <li>預覽改成一次顯示一頁，右邊出現「版面」面板。用預覽下方的頁面選單翻頁，旁邊顯示目前是第幾頁。</li>
+    <li>編輯中點左邊其他系所，會停在同一頁，方便確認不同系所（表格列數不同）的效果。新系所沒有這一頁（例如沒有經費頁）時，會跳到第一個內容頁。</li>
+    <li>改好按 <span class="ui">完成</span>，回到一般預覽。<strong>每一次調整都會立刻存檔</strong>，不需要另外按儲存。</li>
+  </ol>
+
+  <h3>移動、縮放、移除</h3>
+  <p>可以調整的元件外面有虛線框，點一下選取。</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>要做的事</th><th>操作</th></tr></thead>
+    <tbody>
+      <tr><td data-l="要做的事">移動</td><td data-l="操作">拖曳框的本體。也可以用方向鍵微調，按住 <kbd>Shift</kbd> 移動較大步距</td></tr>
+      <tr><td data-l="要做的事">縮放</td><td data-l="操作">拖曳選取框四周的把手</td></tr>
+      <tr><td data-l="要做的事">對齊</td><td data-l="操作">拖曳時靠近其他框的邊緣或中線、投影片邊界或中線，會自動吸附對齊。按住 <kbd>Alt</kbd> 暫時不吸附</td></tr>
+      <tr><td data-l="要做的事">移除</td><td data-l="操作">選取後按 <kbd>Delete</kbd>，或面板上的 <span class="ui">移除</span>。被移除的元件會列在面板最下面（劃掉的名稱），按旁邊的 <span class="ui">還原</span> 放回來</td></tr>
+      <tr><td data-l="要做的事">復原上一步</td><td data-l="操作"><kbd>Ctrl</kbd> + <kbd>Z</kbd>（這次編輯中做過的步驟）</td></tr>
+      <tr><td data-l="要做的事">取消選取</td><td data-l="操作"><kbd>Esc</kbd></td></tr>
+    </tbody>
+  </table></div>
+  <p>放開滑鼠或方向鍵後，系統會存檔並重新排出這一頁。表格的字級會依框的大小自動調整：框變小，字就變小；排名總表和 AI 文字的框變矮，可能多出「（續）」頁。</p>
+
+  <h3>套用範圍：同類頁面、只有此頁</h3>
+  <p>面板上可以選這次調整要套用到哪裡：</p>
+  <ul>
+    <li><strong>同類頁面</strong>（預設）：同一類的頁面一起改。例如移動指標頁的左表，論文總篇數、Top 1%、FWCI 等每個指標頁的左表都會一起移動。標題、副標、章節標籤屬於所有內容頁共用，改了全部內容頁都會跟著動。</li>
+    <li><strong>只有此頁</strong>：只改目前這一頁，例如只放大 FWCI 頁的表格。「（續）」頁跟第一頁共用設定。</li>
+  </ul>
+  <p>頁面的分類：目錄、計畫經費表、排名總表、指標雙表頁、逐年趨勢頁、AI 兩欄頁、AI 文字頁。封面和頁尾（細線、報告名稱、頁碼）不能調整；右上角待確認資料的紅字提示也固定不動，避免被藏起來。</p>
+
+  <h3>字級</h3>
+  <p>面板上有「標題」、「內文」、「表格」三列，按 <span class="ui">−</span>、<span class="ui">+</span> 每次縮放 10%，範圍 50%–200%，旁邊會顯示代表元件的實際字級（pt）。</p>
+  <ul>
+    <li><strong>標題</strong>：頁面標題、章節標籤、表格和圖表名稱、AI 兩欄的欄名。</li>
+    <li><strong>內文</strong>：副標、計算方式、資料註腳、目錄、AI 文字。</li>
+    <li><strong>表格</strong>：所有表格的最大字級，以及趨勢圖裡的文字。</li>
+  </ul>
+  <p>字級是「上限」：放不下時系統還是會自動縮小，所以按 + 不一定每頁都會變大。</p>
+
+  <h3>紅框提示</h3>
+  <ul>
+    <li><strong>紅色框線</strong>：這個框和其他框重疊。系統不會阻止，但請確認是故意的。</li>
+    <li><strong>紅框並寫「放不下」</strong>：框太小，縮到最小字級還是放不下內容。請把框拉大。</li>
+    <li><strong>紅框並寫「字太小」</strong>：實際字級小於 8pt，印出來會看不清楚。</li>
+  </ul>
+  <p>這些提示只出現在編輯畫面，不會出現在下載的簡報裡。</p>
+
+  <h3>還原</h3>
+  <ul>
+    <li><span class="ui">還原此框</span>：把選取的框改回上一層設定。這一頁有「只有此頁」的調整時，先拿掉這一頁的調整，回到同類頁面的設定；再按一次回到系統預設。</li>
+    <li><span class="ui">還原全部</span>：整份版面回到系統預設（會先詢問）。存好的版型不受影響。</li>
+  </ul>
+
+  <h3>版型：把版面存起來</h3>
+  <p>調好的版面可以取個名字存成版型，例如「主管版」、「印刷版」，之後一鍵套用。</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>按鈕</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td data-l="按鈕"><span class="ui">另存…</span></td><td data-l="作用">輸入名稱，把目前版面存成版型。名稱已存在時會詢問是否覆寫</td></tr>
+      <tr><td data-l="按鈕"><span class="ui">套用</span></td><td data-l="作用">從下拉選單選一個版型後按套用，目前版面換成該版型。目前的調整若沒有另存，會被取代（會先詢問）</td></tr>
+      <tr><td data-l="按鈕"><span class="ui">覆寫</span></td><td data-l="作用">用目前版面更新選取中的版型</td></tr>
+      <tr><td data-l="按鈕"><span class="ui">刪除</span></td><td data-l="作用">刪除選取的版型，不影響目前版面</td></tr>
+    </tbody>
+  </table></div>
+  <p>下拉選單會顯示目前版面來自哪個版型；套用之後又改過，名稱後面會標「（已修改）」，記得按 <span class="ui">覆寫</span> 或 <span class="ui">另存…</span>。</p>
+  <div class="warn"><p><strong>注意：</strong>設定頁的 <span class="ui">清除所有資料</span> 會把設定回到預設值，版面也會回到系統預設。</p></div>
+</section>
+
 <section id="other">
   <h2>簡報文字、信件範本、版本紀錄</h2>
   <p class="point">不用改程式，就能調整簡報上的文字和信件內容。</p>
   <h3>簡報目錄與備註</h3>
-  <p>簡報每一頁都可以改：目錄名稱、目錄括號標註、標題下方的 ※ 說明、計算方式、資料註腳。改完按 <span class="ui">儲存</span>；改過的頁面可以按 <span class="ui">恢復預設</span>。修改會套用到之後下載的所有簡報。</p>
+  <p>簡報每一頁都可以改：目錄名稱、目錄括號標註、標題下方的 ※ 說明、計算方式、資料註腳。改完按 <span class="ui">儲存</span>；改過的頁面可以按 <span class="ui">恢復預設</span>。左側清單有標示的是改過的頁面。修改會套用到之後下載的所有簡報。要調整的是位置、大小或字級，請用 <a href="#layout">調整簡報版面</a>。</p>
   <h3>信件範本</h3>
   <ol>
-    <li>到 <span class="path">信件範本</span>，可以預覽目前的信件內容，黃色標示的是會自動替換的地方。</li>
+    <li>到 <span class="path">信件範本</span>，可以預覽目前的信件內容，黃色標示的是會自動替換的地方。下方標記表格中有勾的，是目前範本有用到的標記。</li>
     <li>研發處有新版信件時，按 <span class="ui">上傳新範本</span>，選 Word 檔（.docx）。要回到系統內建的信，按 <span class="ui">改回內建範本</span>。</li>
   </ol>
   <p>範本裡可以放這些標記，產生資料包時會換成實際內容：</p>
@@ -377,7 +509,7 @@ a{color:inherit}
     </tbody>
   </table></div>
   <h3>版本紀錄</h3>
-  <p>每次分析都會保存成一個版本，列出期間、系所、比較範圍、狀態和用掉的 API 額度（滑鼠移到數字上可以看各支 API 的細項）。可以點進去看當時的結果、重新下載，沒跑完的按 <span class="ui">▶ 繼續</span>，不要的按 <span class="ui">刪除</span>。</p>
+  <p>每次分析都會保存成一個版本，列出期間、系所、比較範圍、狀態和用掉的 API 額度（滑鼠移到數字上可以看各支 API 的細項；資料全部取自快取時會顯示沒有用到額度）。滑鼠移到系所欄可以看完整的系所清單。可以點進去看當時的結果、重新下載，沒跑完的按 <span class="ui">▶ 繼續</span>，不要的按 <span class="ui">刪除</span>。</p>
 </section>
 
 <section id="settings">
@@ -386,11 +518,12 @@ a{color:inherit}
   <div class="scroll"><table class="stack">
     <thead><tr><th>區塊</th><th>可以做什麼</th></tr></thead>
     <tbody>
-      <tr><td data-l="區塊">Elsevier API</td><td data-l="可以做什麼">新增、刪除 API Key。勾選「負載平衡」時，請求會平均分給各組 Key 同時送出</td></tr>
-      <tr><td data-l="區塊">Claude API</td><td data-l="可以做什麼">Claude Key、模型、思考程度、提示詞</td></tr>
+      <tr><td data-l="區塊">Elsevier API</td><td data-l="可以做什麼">新增、刪除 API Key，Key 只顯示前後幾碼。同一組 Key 重複貼上不會重複新增。勾選「負載平衡」時，請求會平均分給各組 Key 同時送出</td></tr>
+      <tr><td data-l="區塊">Claude API</td><td data-l="可以做什麼">新增或更換 Claude Key、模型、思考程度、提示詞</td></tr>
       <tr><td data-l="區塊">抓取與計算</td><td data-l="可以做什麼">每秒請求數、同時請求數、重試次數、快取天數等。<strong>常被限速時</strong>，把「每組 Key 每支 API 每秒請求數」或「同時請求數上限」調低。另有「篇數變化門檻」（多大的變化算異常）、「排名總表標紅名次」</td></tr>
       <tr><td data-l="區塊">教師數採用欄位</td><td data-l="可以做什麼">教師總數，或專任助理教授以上人數</td></tr>
       <tr><td data-l="區塊">排除自我引用方式</td><td data-l="可以做什麼">見下表</td></tr>
+      <tr><td data-l="區塊">參考文獻快取</td><td data-l="可以做什麼">顯示已存幾篇論文的參考文獻、佔多少空間。這份快取讓之後的分析不用再花額度，平常不要清</td></tr>
     </tbody>
   </table></div>
   <p>改完記得按 <span class="ui">儲存設定</span>。</p>
@@ -406,8 +539,8 @@ a{color:inherit}
   <div class="warn">
     <p><strong>危險操作：</strong>設定頁最下面有兩個紅色按鈕，按了無法復原。</p>
     <ul>
-      <li><span class="ui">清除參考文獻快取</span>：之後要重新花額度抓參考文獻。</li>
-      <li><span class="ui">清除所有資料</span>：API Key、對標學校資料表、教師數和所有分析結果都會刪掉（參考文獻快取保留）。</li>
+      <li><span class="ui">清除參考文獻快取</span>：之後要重新花 Abstract Retrieval 額度抓參考文獻。</li>
+      <li><span class="ui">清除所有資料</span>：API Key、對標學校資料表、教師數和所有分析結果都會刪掉，設定（含簡報版面）回到預設值（參考文獻快取保留）。</li>
     </ul>
   </div>
 </section>
@@ -440,12 +573,19 @@ a{color:inherit}
   <div class="qa"><h3>全院總結簡報不能下載</h3><p>要先在 AI 總結分頁產生該學院的全院總結，並且不是過時狀態。</p></div>
   <div class="qa"><h3>數字跟 SciVal 網頁對不起來</h3><p>先到結果頁的「版本備註」看這次用的是哪種排除自我引用方式。預設方式與 SciVal 網頁一致；選了 Scopus Citation Overview 的話，定義不同，數字本來就會有差。也要確認期間、教師數學年度和系所英文名稱一致。</p></div>
   <div class="qa"><h3>改了教師數或處理完待確認，數字會自動更新嗎</h3><p>會，結果頁和簡報會用最新的數字。但已經產生的 AI 總結會標成「可能過時」，要重新產生。</p></div>
+  <div class="qa"><h3>某個數字看起來怪怪的，想知道怎麼算的</h3><p>在結果頁把滑鼠停在那個數字上看公式和代入值，點下去可以看到逐篇論文或教師數的來源，見「<a href="#ev">查數字的來源</a>」。</p></div>
+  <div class="qa"><h3>待確認的項目不知道怎麼處理</h3><p>看該列的「解決方法」欄，照步驟做。各類型的說明見第 7 步的表格。</p></div>
+  <div class="qa"><h3>簡報的表格字太小，或擠在一起</h3><p>到下載分頁按 <span class="ui">編輯版面</span>，把表格的框拉大，或把其他框移開。框出現「放不下」或「字太小」時，就是要拉大的那個。</p></div>
+  <div class="qa"><h3>版面改亂了，想回到原本的樣子</h3><p>還在編輯中可以按 <kbd>Ctrl</kbd> + <kbd>Z</kbd> 一步步復原；單一個框按 <span class="ui">還原此框</span>；整份按 <span class="ui">還原全部</span> 回到系統預設。之前存過版型的話，選版型按 <span class="ui">套用</span>。</p></div>
+  <div class="qa"><h3>不小心移除了簡報上的元件</h3><p>在編輯版面面板最下面找到劃掉的名稱，按 <span class="ui">還原</span>。</p></div>
+  <div class="qa"><h3>只想改某個系所的簡報版面</h3><p>版面是所有系所共用的，沒辦法只改一個系所。要個別調整，請下載該系所的 pptx 後在 PowerPoint 裡改。</p></div>
+  <div class="qa"><h3>自訂比較的結果沒有出現在簡報裡</h3><p>自訂比較只會出現在網頁和 Excel，簡報只放對標學校比較和院內比較。</p></div>
   <div class="qa"><h3>換了一台電腦，資料怎麼搬</h3><p>把舊電腦的 <code>%LOCALAPPDATA%\ResearchBenchmarking</code> 整個資料夾複製到新電腦的同一個位置，再安裝系統即可。</p></div>
 </section>
 </main>
 </div></div>
 
-<footer class="band"><div class="wrap">系所學術表現分析系統・國立中央大學研發處。本說明依 2026 年 12 月 2 日的系統版本撰寫，畫面若有調整，以系統實際顯示為準。</div></footer>
+<footer class="band"><div class="wrap">系所學術表現分析系統・國立中央大學研發處。本說明依 2026 年 12 月 7 日的系統版本撰寫，畫面若有調整，以系統實際顯示為準。</div></footer>
 
 </body>
 </html>
