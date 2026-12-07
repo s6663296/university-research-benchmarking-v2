@@ -34,6 +34,8 @@ COL_BODY_Y = COL_HEAD_Y + COL_HEAD_H + COL_BODY_GAP
 AI_NOTE_H = 280000
 COL_BODY_H = FOOTER_RULE_Y - 60000 - AI_NOTE_H - COL_BODY_Y
 TEXT_TOP = SUB_Y + 100000                    # 文字頁內文起點
+BAR_NOTE_H = 380000                          # 直條圖頁：圖上方的排名指標說明（一行）
+BAR_CHART_Y = LABEL_Y + BAR_NOTE_H + 40000
 
 MIN_SIZE = 180000                            # 框的最小寬高（約 0.5 cm）
 SCALE_RANGE = (50, 200)
@@ -75,6 +77,9 @@ _SPEC: dict[str, dict[str, tuple[str, Box]]] = {
                   "right_table": ("table", Box(RIGHT_X, TABLE_Y, HALF_W, BOTTOM - TABLE_Y)), **_NOTES},
     "trend": {**_LABELS, "left_chart": ("table", Box(LEFT_X, TABLE_Y, HALF_W, BOTTOM - TABLE_Y)),
               "right_chart": ("table", Box(RIGHT_X, TABLE_Y, HALF_W, BOTTOM - TABLE_Y)), **_NOTES},
+    # 直條圖版（研發處過往簡報的樣式）：一頁一張全寬圖，上方黃底紅字的排名指標說明
+    "trend_bar": {"note": ("body", Box(MARGIN, LABEL_Y, CONTENT_W, BAR_NOTE_H)),
+                  "chart": ("table", Box(MARGIN, BAR_CHART_Y, CONTENT_W, BOTTOM - BAR_CHART_Y)), **_NOTES},
     "ai_columns": {"left_col": ("body", Box(LEFT_X, COL_HEAD_Y, HALF_W, _COL_H)),
                    "right_col": ("body", Box(RIGHT_X, COL_HEAD_Y, HALF_W, _COL_H)),
                    "ai_note": ("body", Box(MARGIN, FOOTER_RULE_Y - 40000 - AI_NOTE_H, CONTENT_W, AI_NOTE_H))},
@@ -83,7 +88,7 @@ _SPEC: dict[str, dict[str, tuple[str, Box]]] = {
 # 編輯器「已移除」清單上的名稱
 ROLE_LABELS = {"kicker": "章節標籤", "title": "標題", "subtitle": "副標", "body": "內文", "table": "表格",
                "formula": "計算方式", "notes": "資料註腳", "left_label": "左表名稱", "right_label": "右表名稱",
-               "left_table": "左表", "right_table": "右表", "left_chart": "左圖", "right_chart": "右圖",
+               "left_table": "左表", "right_table": "右表", "left_chart": "左圖", "right_chart": "右圖", "chart": "圖表", "note": "指標說明",
                "left_col": "左欄", "right_col": "右欄", "ai_note": "AI 註記"}
 ROLES: dict[str, dict[str, str]] = {t: {r: kind for r, (kind, _) in roles.items()} for t, roles in _SPEC.items()}
 DEFAULT_LAYOUT: dict[str, dict[str, Box]] = {t: {r: box for r, (_, box) in roles.items()} for t, roles in _SPEC.items()}

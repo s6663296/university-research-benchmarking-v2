@@ -15,9 +15,11 @@
     {% endfor %}
     <line x1="{{ el.left }}" x2="{{ el.right }}" y1="{{ el.bottom }}" y2="{{ el.bottom }}" stroke="#bfbfbf" stroke-width=".75"/>
     {% for c in el.cats %}<text x="{{ c.x }}" y="{{ el.cat_y }}" text-anchor="middle" dominant-baseline="middle">{{ c.label }}</text>{% endfor %}
+    {% for b in el.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" fill="{{ b.color }}"/>{% endfor %}
     {% for s in el.lines %}{% for path in s.paths %}<polyline points="{{ path }}" fill="none" stroke="{{ s.color }}" stroke-width="{{ s.width }}" stroke-linejoin="round"/>{% endfor %}
-    {% for x, y in s.marks %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ s.r }}" fill="{{ s.color }}"/>{% endfor %}{% endfor %}
-    {% for d in el.legend %}<line x1="{{ d.x }}" x2="{{ d.x + 18 }}" y1="{{ d.y }}" y2="{{ d.y }}" stroke="{{ d.color }}" stroke-width="2"/><circle cx="{{ d.x + 9 }}" cy="{{ d.y }}" r="2.5" fill="{{ d.color }}"/>
+    {% for x, y in s.marks %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ s.r }}" fill="{{ s.color }}"/>{% endfor %}
+    {% for t in s.labels %}<text x="{{ t.x }}" y="{{ t.y }}" text-anchor="middle" font-weight="700" fill="#404040" font-size="{{ el.size * 1.25 }}">{{ t.text }}</text>{% endfor %}{% endfor %}
+    {% for d in el.legend %}{% if d.kind == "bar" %}<rect x="{{ d.x + 5 }}" y="{{ d.y - 4 }}" width="8" height="8" fill="{{ d.color }}"/>{% else %}<line x1="{{ d.x }}" x2="{{ d.x + 18 }}" y1="{{ d.y }}" y2="{{ d.y }}" stroke="{{ d.color }}" stroke-width="2"/><circle cx="{{ d.x + 9 }}" cy="{{ d.y }}" r="2.5" fill="{{ d.color }}"/>{% endif %}
     <text x="{{ d.x + 22 }}" y="{{ d.y }}" dominant-baseline="middle">{{ d.name }}</text>{% endfor %}
   </svg>
   {% endif %}

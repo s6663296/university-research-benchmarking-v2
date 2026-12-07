@@ -7,7 +7,9 @@
 import math
 from dataclasses import dataclass, field
 
+from pptx.chart.plot import BarPlot
 from pptx.enum.dml import MSO_FILL
+from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.presentation import Presentation as Deck
@@ -71,6 +73,9 @@ class _Units:
                     style += f";color:{color}"
                 if f.bold:
                     style += ";font-weight:700"
+                mark = child.find(f"{qn('a:rPr')}/{qn('a:highlight')}/{qn('a:srgbClr')}")
+                if mark is not None:
+                    style += f";background:#{mark.get('val')}"
                 out.append(dict(text=child.text or "", style=style))
         return out
 
@@ -98,12 +103,28 @@ class _Units:
                 f"justify-content:{ANCHOR.get(frame.vertical_anchor, 'flex-start')}")
 
 
+def _outline(u: _Units, shape) -> str:
+    """有框線的圖形（直條圖頁本系所的紅色圓角框）：框線顏色、粗細與圓角。"""
+    line = getattr(shape, "line", None)
+    if line is None or line.fill.type != MSO_FILL.SOLID:
+        return ""
+    style = f";border:{u.cq(line.width or PT)} solid {_hex(line.color.rgb)}"
+    try:
+        rounded = shape.auto_shape_type == MSO_SHAPE.ROUNDED_RECTANGLE
+    except (AttributeError, ValueError):
+        rounded = False
+    if rounded:
+        style += f";border-radius:{u.cq(min(shape.width, shape.height) * 0.12)}"
+    return style
+
+
 def _text(u: _Units, shape) -> dict | None:
     fill = _fill(shape.fill) if hasattr(shape, "fill") else None
     has_text = shape.has_text_frame and shape.text_frame.text.strip()
-    if not has_text and not fill:
+    outline = _outline(u, shape)
+    if not has_text and not fill and not outline:
         return None
-    style = u.box(shape)
+    style = u.box(shape) + outline
     if fill:
         style += f";background:{fill}"
     if not has_text:
@@ -152,34 +173,69 @@ def _em(text: str) -> float:
     return sum(0.6 if ord(ch) < 0x2E80 else 1.0 for ch in text)
 
 
+def _manual_plot(chart) -> tuple[float, float, float, float] | None:
+    """繪圖區的手動版面（x、y、寬、高佔圖框的比例）；沒有設定時為 None。"""
+    plot_area = chart._chartSpace.find(qn("c:chart")).find(qn("c:plotArea"))
+    manual = plot_area.find(f"{qn('c:layout')}/{qn('c:manualLayout')}")
+    if manual is None:
+        return None
+    try:
+        return tuple(float(manual.find(qn(f"c:{k}")).get("val")) for k in "xywh")
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _shows_values(series) -> bool:
+    flag = series._element.find(f"{qn('c:dLbls')}/{qn('c:showVal')}")
+    return flag is not None and flag.get("val") in ("1", "true")
+
+
+def _fill_hex(series) -> str | None:
+    fill = series.format.fill
+    return _hex(fill.fore_color.rgb) if fill.type == MSO_FILL.SOLID else None
+
+
 def _chart(u: _Units, shape) -> dict:
-    """折線圖畫成 SVG（座標單位為 pt）：灰色格線、底部年份與圖例，每條線依原本的顏色與粗細。"""
+    """折線圖或直條圖（可加折線）畫成 SVG（座標單位為 pt）：灰色格線、底部類別與圖例；
+    直條依數列顏色，折線依原本的顏色與粗細，有數值標籤的折線把數值標在點的上方。"""
     chart = shape.chart
     w, h = shape.width / PT, shape.height / PT
     size = chart.font.size.pt if chart.font.size else 11
-    plot = chart.plots[0]
-    cats = [str(c) for c in plot.categories]
-    series = list(plot.series)
+    plots = list(chart.plots)
+    cats = [str(c) for c in plots[0].categories]
+    bar_series = [s for p in plots if isinstance(p, BarPlot) for s in p.series]
+    line_series = [s for p in plots if not isinstance(p, BarPlot) for s in p.series]
+    gap = next((p.gap_width for p in plots if isinstance(p, BarPlot)), 150) / 100
     digits = _decimals(chart.value_axis.tick_labels.number_format)
-    values = [v for s in series for v in s.values if v is not None]
-    top, step = _nice_top(max(values, default=0), digits)
+    values = [v for p in plots for s in p.series for v in s.values if v is not None]
+    axis = chart.value_axis
+    if axis.maximum_scale and axis.major_unit:
+        top, step = axis.maximum_scale, axis.major_unit
+    else:
+        top, step = _nice_top(max(values, default=0), digits)
     ticks = [i * step for i in range(round(top / step) + 1)]
 
-    # 圖例：由左到右排、每行置中，放不下就換行
+    # 圖例：由左到右排、每行置中，放不下就換行（直條為色塊、折線為線段）
     rows: list[list[dict]] = [[]]
-    for s in series:
-        item = dict(name=s.name, color=_hex(s.format.line.color.rgb) or "#7f7f7f", w=22 + _em(s.name) * size + 14)
+    for s, kind in [*((s, "bar") for s in bar_series), *((s, "line") for s in line_series)]:
+        color = (_fill_hex(s) if kind == "bar" else _hex(s.format.line.color.rgb)) or "#7f7f7f"
+        item = dict(name=s.name, color=color, kind=kind, w=22 + _em(s.name) * size + 14)
         if rows[-1] and sum(d["w"] for d in rows[-1]) + item["w"] > w - 16:
             rows.append([])
         rows[-1].append(item)
-    # 由下往上：圖例、年份、繪圖區
-    line_h = size * 1.5
-    legend_top = h - 6 - (len(rows) * line_h if series else 0)
-    cat_y = legend_top - size * 1.3
-    bottom, plot_top = cat_y - size * 1.1, size * 0.9
     labels = [f"{t:.{digits}f}" for t in ticks]
-    left = max(_em(t) for t in labels) * size + 10
-    right = w - 10
+    line_h = size * 1.5
+    legend_top = h - 6 - (len(rows) * line_h if rows[0] else 0)
+    manual = _manual_plot(chart)
+    if manual:                         # 跟 PowerPoint 一樣把繪圖區放在指定位置（紅框依此對齊）
+        mx, my, mw, mh = manual
+        left, right, plot_top, bottom = mx * w, (mx + mw) * w, my * h, (my + mh) * h
+        cat_y = bottom + size * 1.1
+    else:
+        cat_y = legend_top - size * 1.3
+        bottom, plot_top = cat_y - size * 1.1, size * 0.9
+        left = max(_em(t) for t in labels) * size + 10
+        right = w - 10
     legend = []
     for i, row in enumerate(rows):
         x = (w - sum(d["w"] for d in row) + 14) / 2
@@ -188,12 +244,23 @@ def _chart(u: _Units, shape) -> dict:
             x += d["w"]
 
     def ypos(v):
-        return bottom - (bottom - plot_top) * v / top
+        return bottom - (bottom - plot_top) * min(v, top) / top
 
     band = (right - left) / max(len(cats), 1)
     xs = [left + (i + 0.5) * band for i in range(len(cats))]
+    bars = []
+    if bar_series:
+        bw = band / (len(bar_series) + gap)
+        for j, s in enumerate(bar_series):
+            color = _fill_hex(s) or "#7f7f7f"
+            for x, v in zip(xs, s.values):
+                if v is None:
+                    continue
+                y = ypos(v)
+                bars.append(dict(x=round(x - len(bar_series) * bw / 2 + j * bw, 1), y=round(y, 1),
+                                 w=round(bw, 2), h=round(bottom - y, 1), color=color))
     lines = []
-    for s in series:
+    for s in line_series:
         points = [(x, ypos(v)) if v is not None else None for x, v in zip(xs, s.values)]
         paths, current = [], []
         for p in [*points, None]:
@@ -204,13 +271,17 @@ def _chart(u: _Units, shape) -> dict:
             else:
                 current.append(p)
         width = s.format.line.width.pt if s.format.line.width else 2
+        marker = s.marker.size if hasattr(s, "marker") and s.marker.size else 6
+        texts = ([dict(x=round(p[0], 1), y=round(p[1] - marker / 2 - 4, 1), text=f"{v:.{digits}f}")
+                  for p, v in zip(points, s.values) if p is not None] if _shows_values(s) else [])
         lines.append(dict(color=_hex(s.format.line.color.rgb) or "#7f7f7f", width=width, paths=paths,
-                          marks=[(round(x, 1), round(y, 1)) for x, y in filter(None, points)], r=(s.marker.size or 6) / 2))
+                          marks=[(round(x, 1), round(y, 1)) for x, y in filter(None, points)], r=marker / 2,
+                          labels=texts))
     return dict(kind="chart", style=u.box(shape), w=f"{w:.1f}", h=f"{h:.1f}", size=size,
                 grid=[dict(y=round(ypos(t), 1), label=label) for t, label in zip(ticks, labels)],
                 left=round(left, 1), right=round(right, 1), bottom=round(bottom, 1),
                 cats=[dict(x=round(x, 1), label=c) for x, c in zip(xs, cats)], cat_y=round(cat_y, 1),
-                lines=lines, legend=legend)
+                bars=bars, lines=lines, legend=legend)
 
 
 def deck_preview(prs: Deck, only: int | None = None) -> list[Slide]:

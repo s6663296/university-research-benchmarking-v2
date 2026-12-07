@@ -78,6 +78,14 @@
     {% if report_trends %}<span class="ok">系所簡報已加入「逐年趨勢」章</span> <button type="submit" class="secondary">不放入簡報</button>
     {% else %}<span class="muted">系所簡報目前不含逐年趨勢</span> <button type="submit" class="secondary">放入系所簡報</button>{% endif %}
   </form>
+  {% if report_trends %}
+  <form method="post" action="/runs/{{ run.id }}/report-trend-chart?grp={{ trend_grp }}" class="inline">
+    <span>簡報圖表樣式：</span>
+    <label><input type="radio" name="report_trend_chart" value="line" {{ 'checked' if report_trend_chart != 'bar' }} onchange="this.form.submit()"> 線圖（對標、院內並排）</label>
+    <label><input type="radio" name="report_trend_chart" value="bar" {{ 'checked' if report_trend_chart == 'bar' }} onchange="this.form.submit()"> 直條圖（研發處過往簡報樣式，一頁一張）</label>
+    <noscript><button type="submit" class="secondary">套用</button></noscript>
+  </form>
+  {% endif %}
   <p class="muted">依論文出版年分年，用已抓到的逐篇資料計算（不另外使用 API 額度）。篇數類為逐年篇數，未除以教師數；FWCI 為該年論文的平均。</p>
   {% if trend_groups | length > 1 %}
   <div class="tabs trend-groups">{% for title in trend_groups %}<a href="?ind=trend&amp;grp={{ loop.index0 }}" class="{{ 'active' if loop.index0 == trend_grp }}">{{ title }}</a>{% endfor %}</div>

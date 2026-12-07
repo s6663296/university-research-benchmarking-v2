@@ -32,6 +32,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "deck_layout_preset": "",             # 目前版面最後一次套用或儲存的版型名稱
     "recompute_results": False,           # 計算公式改變後由 migration 設為 True，啟動時重算所有舊分析
     "report_trends": False,               # 系所簡報加入「逐年趨勢」章（主管偏好表格，預設不加）
+    "report_trend_chart": "line",         # 逐年趨勢的圖表樣式：line 線圖／bar 直條圖（研發處過往簡報的樣式）
     "offer_previous_imports": False,      # 首頁詢問是否帶入上次的匯入資料（每次啟動重新詢問，帶入或略過後不再問）
 }
 
