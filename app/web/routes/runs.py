@@ -37,7 +37,7 @@ from app.runs.service import create_run, mapping_schools
 from app.teachers.moe import import_years, latest_import
 from app.web.deps import get_session, render
 from app.web.live import watch_url
-from app.web.trend_svg import series_colors, trend_svg
+from app.web.trend_svg import bar_svg, series_colors, trend_svg
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -253,17 +253,25 @@ def trend_context(session: Session, run: Run, explainer: Explainer, grp: int) ->
     """逐年趨勢分頁：一次只顯示一個比較群組（全院分析時群組很多），群組內每個指標一張圖＋逐年數字表。"""
     groups = explainer.groups
     grp = grp if 0 <= grp < len(groups) else 0
+    style = "bar" if get_setting(session, "report_trend_chart") == "bar" else "line"
     charts = []
     if groups:
         g = groups[grp]
         for ind_id in TREND_INDICATORS:
             chart = trend_chart(session, run.id, g.comparison, g.key, ind_id, explainer)
-            charts.append(dict(chart=chart, svg=trend_svg(chart), colors=series_colors(chart),
+            if style == "bar":
+                overall = ({r.unit_id: r.value for r in indicator_table(session, run.id, g.comparison, g.key,
+                                                                        ind_id).rows}
+                           if chart.indicator.aggregate == "mean" else None)
+                svg = bar_svg(chart, overall)
+            else:
+                svg = trend_svg(chart)
+            charts.append(dict(chart=chart, svg=svg, colors=series_colors(chart),
                                title=trend_label(chart.indicator), recent=ind_id in CITATION_BASED))
     return dict(trend_groups=[GROUP_TITLES[g.comparison].format(g.key) for g in groups], trend_grp=grp,
                 trend_charts=charts, fmt_trend=fmt_trend, recent_note=RECENT_NOTE,
                 report_trends=get_setting(session, "report_trends"),
-                report_trend_chart=get_setting(session, "report_trend_chart"))
+                report_trend_chart=style)
 
 
 def result_context(session: Session, run: Run, ind: str, sel: str = "", grp: int = 0, view: str = "") -> dict:
