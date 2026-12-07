@@ -59,7 +59,7 @@ table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.55}
 th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
 th{font-weight:700;border-bottom:2px solid var(--ink);white-space:nowrap}
 td:first-child{white-space:nowrap;font-weight:500}
-kbd{font:500 13px/1.3 inherit;padding:1px 6px;border:1px solid #b9c2cc;border-bottom-width:2px;border-radius:4px;background:#fff;white-space:nowrap}
+kbd{font-family:inherit;font-weight:500;font-size:13px;line-height:1.3;padding:1px 6px;border:1px solid #b9c2cc;border-bottom-width:2px;border-radius:4px;background:#fff;white-space:nowrap}
 code{font-size:14px;background:var(--tint);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
 .faq details{border-bottom:1px solid var(--line);padding:12px 0}
 .faq summary{cursor:pointer;font-weight:700}
@@ -216,6 +216,7 @@ a{color:inherit}
   </ol>
   <h3>修改人數</h3>
   <p>在「各單位教師數」找到要改的那一筆，填新人數和<strong>原因</strong>，按 <span class="ui">修改</span>。原因會記錄下來，簡報註腳也會註明。</p>
+  <div class="warn"><p><strong>注意：</strong>修改只會套用到之後建立的分析。已經跑完的分析用的是建立當時的教師數，要套用新數字請重新建立分析。</p></div>
   <div class="note"><p>預設用「專任教師數-教師總數總計」欄位，要改成「專任助理教授以上人數」可以到 <span class="path">設定</span> 的「教師數採用欄位」調整。</p></div>
 </section>
 
@@ -367,7 +368,7 @@ a{color:inherit}
   <div class="warn">
     <p><strong>以下情況不會放進簡報：</strong></p>
     <ul>
-      <li>產生之後資料又改過（例如改了教師數、處理了待確認項目、換了經分表），該項會顯示「資料已更新，總結可能過時」。請重新產生。</li>
+      <li>產生之後資料又改過（例如重新抓取了單位、處理了待確認項目、換了經分表），該項會顯示「資料已更新，總結可能過時」。請重新產生。</li>
       <li>改了文字但還沒按儲存。</li>
       <li>更換「比較基準」之後，舊的總結也會變成過時。</li>
     </ul>
@@ -436,8 +437,8 @@ a{color:inherit}
       <tr><td data-l="要做的事">移動</td><td data-l="操作">拖曳框的本體。也可以用方向鍵微調，按住 <kbd>Shift</kbd> 移動較大步距</td></tr>
       <tr><td data-l="要做的事">縮放</td><td data-l="操作">拖曳選取框四周的把手</td></tr>
       <tr><td data-l="要做的事">對齊</td><td data-l="操作">拖曳時靠近其他框的邊緣或中線、投影片邊界或中線，會自動吸附對齊。按住 <kbd>Alt</kbd> 暫時不吸附</td></tr>
-      <tr><td data-l="要做的事">移除</td><td data-l="操作">選取後按 <kbd>Delete</kbd>，或面板上的 <span class="ui">移除</span>。被移除的元件會列在面板最下面（劃掉的名稱），按旁邊的 <span class="ui">還原</span> 放回來</td></tr>
-      <tr><td data-l="要做的事">復原上一步</td><td data-l="操作"><kbd>Ctrl</kbd> + <kbd>Z</kbd>（這次編輯中做過的步驟）</td></tr>
+      <tr><td data-l="要做的事">移除</td><td data-l="操作">選取後按 <kbd>Delete</kbd> 或 <kbd>Backspace</kbd>，或面板上的 <span class="ui">移除</span>。被移除的元件會列在面板最下面（劃掉的名稱），按旁邊的 <span class="ui">還原</span> 放回來</td></tr>
+      <tr><td data-l="要做的事">復原上一步</td><td data-l="操作"><kbd>Ctrl</kbd> + <kbd>Z</kbd>，可以連按多次。從打開這個頁面之後做過的調整都能復原，包括套用版型和還原全部；重新整理頁面後就不能再復原</td></tr>
       <tr><td data-l="要做的事">取消選取</td><td data-l="操作"><kbd>Esc</kbd></td></tr>
     </tbody>
   </table></div>
@@ -481,12 +482,12 @@ a{color:inherit}
     <tbody>
       <tr><td data-l="按鈕"><span class="ui">另存…</span></td><td data-l="作用">輸入名稱，把目前版面存成版型。名稱已存在時會詢問是否覆寫</td></tr>
       <tr><td data-l="按鈕"><span class="ui">套用</span></td><td data-l="作用">從下拉選單選一個版型後按套用，目前版面換成該版型。目前的調整若沒有另存，會被取代（會先詢問）</td></tr>
-      <tr><td data-l="按鈕"><span class="ui">覆寫</span></td><td data-l="作用">用目前版面更新選取中的版型</td></tr>
-      <tr><td data-l="按鈕"><span class="ui">刪除</span></td><td data-l="作用">刪除選取的版型，不影響目前版面</td></tr>
+      <tr><td data-l="按鈕"><span class="ui">覆寫</span></td><td data-l="作用">用目前版面更新選取中的版型（會先詢問）</td></tr>
+      <tr><td data-l="按鈕"><span class="ui">刪除</span></td><td data-l="作用">刪除選取的版型，不影響目前版面（會先詢問）</td></tr>
     </tbody>
   </table></div>
   <p>下拉選單會顯示目前版面來自哪個版型；套用之後又改過，名稱後面會標「（已修改）」，記得按 <span class="ui">覆寫</span> 或 <span class="ui">另存…</span>。</p>
-  <div class="warn"><p><strong>注意：</strong>設定頁的 <span class="ui">清除所有資料</span> 會把設定回到預設值，版面也會回到系統預設。</p></div>
+  <div class="warn"><p><strong>注意：</strong>設定頁的 <span class="ui">清除所有資料</span> 會把設定回到預設值：版面回到系統預設，<strong>存好的版型也會一併刪除</strong>。</p></div>
 </section>
 
 <section id="other">
@@ -540,7 +541,7 @@ a{color:inherit}
     <p><strong>危險操作：</strong>設定頁最下面有兩個紅色按鈕，按了無法復原。</p>
     <ul>
       <li><span class="ui">清除參考文獻快取</span>：之後要重新花 Abstract Retrieval 額度抓參考文獻。</li>
-      <li><span class="ui">清除所有資料</span>：API Key、對標學校資料表、教師數和所有分析結果都會刪掉，設定（含簡報版面）回到預設值（參考文獻快取保留）。</li>
+      <li><span class="ui">清除所有資料</span>：API Key、對標學校資料表、教師數和所有分析結果都會刪掉，設定回到預設值，簡報版面、存好的版型、簡報目錄與備註的修改也都會清掉（參考文獻快取保留）。</li>
     </ul>
   </div>
 </section>
@@ -572,11 +573,11 @@ a{color:inherit}
   <div class="qa"><h3>簡報裡沒有 AI 總結那一頁</h3><p>到 AI 總結分頁檢查：是否已產生、是否顯示「可能過時」、改過的文字是否已按儲存。過時或沒儲存的總結不會放進簡報。</p></div>
   <div class="qa"><h3>全院總結簡報不能下載</h3><p>要先在 AI 總結分頁產生該學院的全院總結，並且不是過時狀態。</p></div>
   <div class="qa"><h3>數字跟 SciVal 網頁對不起來</h3><p>先到結果頁的「版本備註」看這次用的是哪種排除自我引用方式。預設方式與 SciVal 網頁一致；選了 Scopus Citation Overview 的話，定義不同，數字本來就會有差。也要確認期間、教師數學年度和系所英文名稱一致。</p></div>
-  <div class="qa"><h3>改了教師數或處理完待確認，數字會自動更新嗎</h3><p>會，結果頁和簡報會用最新的數字。但已經產生的 AI 總結會標成「可能過時」，要重新產生。</p></div>
+  <div class="qa"><h3>改了教師數或處理完待確認，數字會自動更新嗎</h3><p><strong>教師數不會</strong>：每次分析在建立時就把當時的教師數存下來，之後在教師人數統計表修改，只會套用到之後建立的分析，舊的分析要到 <span class="path">分析設定</span> 重新建立。待確認項目按 <span class="ui">重新抓取</span> 後，結果頁和簡報會用重抓後的數字，已經產生的 AI 總結會標成「可能過時」，要重新產生。</p></div>
   <div class="qa"><h3>某個數字看起來怪怪的，想知道怎麼算的</h3><p>在結果頁把滑鼠停在那個數字上看公式和代入值，點下去可以看到逐篇論文或教師數的來源，見「<a href="#ev">查數字的來源</a>」。</p></div>
   <div class="qa"><h3>待確認的項目不知道怎麼處理</h3><p>看該列的「解決方法」欄，照步驟做。各類型的說明見第 7 步的表格。</p></div>
   <div class="qa"><h3>簡報的表格字太小，或擠在一起</h3><p>到下載分頁按 <span class="ui">編輯版面</span>，把表格的框拉大，或把其他框移開。框出現「放不下」或「字太小」時，就是要拉大的那個。</p></div>
-  <div class="qa"><h3>版面改亂了，想回到原本的樣子</h3><p>還在編輯中可以按 <kbd>Ctrl</kbd> + <kbd>Z</kbd> 一步步復原；單一個框按 <span class="ui">還原此框</span>；整份按 <span class="ui">還原全部</span> 回到系統預設。之前存過版型的話，選版型按 <span class="ui">套用</span>。</p></div>
+  <div class="qa"><h3>版面改亂了，想回到原本的樣子</h3><p>沒有重新整理頁面的話，可以在編輯版面時按 <kbd>Ctrl</kbd> + <kbd>Z</kbd> 一步步復原；單一個框按 <span class="ui">還原此框</span>；整份按 <span class="ui">還原全部</span> 回到系統預設。之前存過版型的話，選版型按 <span class="ui">套用</span>。</p></div>
   <div class="qa"><h3>不小心移除了簡報上的元件</h3><p>在編輯版面面板最下面找到劃掉的名稱，按 <span class="ui">還原</span>。</p></div>
   <div class="qa"><h3>只想改某個系所的簡報版面</h3><p>版面是所有系所共用的，沒辦法只改一個系所。要個別調整，請下載該系所的 pptx 後在 PowerPoint 裡改。</p></div>
   <div class="qa"><h3>自訂比較的結果沒有出現在簡報裡</h3><p>自訂比較只會出現在網頁和 Excel，簡報只放對標學校比較和院內比較。</p></div>
