@@ -73,25 +73,27 @@
   </div>
 
 {% elif ind == "trend" %}
-  <form method="post" action="/runs/{{ run.id }}/report-trends?grp={{ trend_grp }}" class="inline">
-    <input type="hidden" name="report_trends" value="{{ '0' if report_trends else '1' }}">
-    {% if report_trends %}<span class="ok">系所簡報已加入「逐年趨勢」章</span> <button type="submit" class="secondary">不放入簡報</button>
-    {% else %}<span class="muted">系所簡報目前不含逐年趨勢</span> <button type="submit" class="secondary">放入系所簡報</button>{% endif %}
-  </form>
-  {% if report_trends %}
-  <form method="post" action="/runs/{{ run.id }}/report-trend-chart?grp={{ trend_grp }}" class="inline">
-    <span>簡報圖表樣式：</span>
-    <label><input type="radio" name="report_trend_chart" value="line" {{ 'checked' if report_trend_chart != 'bar' }} onchange="this.form.submit()"> 線圖（對標、院內並排）</label>
-    <label><input type="radio" name="report_trend_chart" value="bar" {{ 'checked' if report_trend_chart == 'bar' }} onchange="this.form.submit()"> 直條圖（研發處過往簡報樣式，一頁一張）</label>
-    <noscript><button type="submit" class="secondary">套用</button></noscript>
-  </form>
-  {% endif %}
+  <div class="trend-controls">
+    <form method="post" action="/runs/{{ run.id }}/report-trend-chart?grp={{ trend_grp }}" class="trend-style">
+      <span class="trend-style-label">圖表樣式</span>
+      <div class="segmented" role="group" aria-label="圖表樣式">
+        <button type="submit" name="report_trend_chart" value="line" class="{{ 'active' if report_trend_chart != 'bar' }}" aria-pressed="{{ 'true' if report_trend_chart != 'bar' else 'false' }}">線圖</button>
+        <button type="submit" name="report_trend_chart" value="bar" class="{{ 'active' if report_trend_chart == 'bar' }}" aria-pressed="{{ 'true' if report_trend_chart == 'bar' else 'false' }}">直條圖（研發處過往簡報樣式）</button>
+      </div>
+      <span class="muted">網頁與系所簡報一起套用</span>
+    </form>
+    <form method="post" action="/runs/{{ run.id }}/report-trends?grp={{ trend_grp }}" class="inline">
+      <input type="hidden" name="report_trends" value="{{ '0' if report_trends else '1' }}">
+      {% if report_trends %}<span class="ok">系所簡報已加入「逐年趨勢」章</span> <button type="submit" class="secondary">不放入簡報</button>
+      {% else %}<span class="muted">系所簡報目前不含逐年趨勢</span> <button type="submit" class="secondary">放入系所簡報</button>{% endif %}
+    </form>
+  </div>
   <p class="muted">依論文出版年分年，用已抓到的逐篇資料計算（不另外使用 API 額度）。篇數類為逐年篇數，未除以教師數；FWCI 為該年論文的平均。</p>
   {% if trend_groups | length > 1 %}
   <div class="tabs trend-groups">{% for title in trend_groups %}<a href="?ind=trend&amp;grp={{ loop.index0 }}" class="{{ 'active' if loop.index0 == trend_grp }}">{{ title }}</a>{% endfor %}</div>
   {% endif %}
   {% if trend_groups %}<h2>{{ trend_groups[trend_grp] }}</h2>{% endif %}
-  <div class="trend-grid">
+  <div class="trend-grid{{ ' bar' if report_trend_chart == 'bar' }}">
   {% for c in trend_charts %}
   <div class="trend-item">
     <h3>{{ c.title }}</h3>
@@ -100,7 +102,7 @@
     <table>
       <tr><th>單位</th>{% for y in c.chart.years %}<th class="num">{{ y }}</th>{% endfor %}</tr>
       {% for s in c.chart.series %}
-      <tr{% if s.is_ncu %} class="ncu"{% endif %}><td><span class="swatch" style="background: {{ c.colors[loop.index0] }}"></span>{{ s.label }}</td>{% for y in c.chart.years %}<td class="num">{{ fmt_trend(s.values[y], c.chart.indicator) }}</td>{% endfor %}</tr>
+      <tr{% if s.is_ncu %} class="ncu"{% endif %}><td>{% if report_trend_chart != 'bar' %}<span class="swatch" style="background: {{ c.colors[loop.index0] }}"></span>{% endif %}{{ s.label }}</td>{% for y in c.chart.years %}<td class="num">{{ fmt_trend(s.values[y], c.chart.indicator) }}</td>{% endfor %}</tr>
       {% endfor %}
     </table>
     </div>

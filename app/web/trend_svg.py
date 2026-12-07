@@ -1,4 +1,4 @@
-"""結果頁「逐年趨勢」分頁的線圖：伺服器端產生 SVG（系統在校內離線使用，不載入外部圖表套件）。"""
+"""結果頁「逐年趨勢」分頁的線圖與直條圖：伺服器端產生 SVG（系統在校內離線使用，不載入外部圖表套件）。"""
 
 from decimal import Decimal
 from html import escape
@@ -78,5 +78,91 @@ def trend_svg(chart: TrendChart) -> Markup:
                 tip = f"{s.label} {years[i]}：{fmt_trend(Decimal(v), ind)}"
                 parts.append(f'<circle cx="{x(i):.1f}" cy="{y(float(v)):.1f}" r="{4.5 if s.is_ncu else 3.5}" '
                              f'fill="{color}"><title>{escape(tip)}</title></circle>')
+    parts.append("</svg>")
+    return Markup("".join(parts))
+
+
+# 直條圖（研發處過往簡報樣式，與系所簡報的直條圖相同）：橫軸各單位、每年一根柱，
+# 平均類指標加整期 Overall 折線與數值，本系所紅色圓角框
+YEAR_COLORS = ("#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47", "#264478", "#9e480e", "#636363", "#997300",
+               "#255e91")
+OVERALL_COLOR = "#4472c4"
+BW, BH = 1100, 380
+B_PAD_L, B_PAD_R, B_PAD_T, B_PAD_B = 52, 16, 30, 72
+
+
+def bar_svg(chart: TrendChart, overall: dict[int, Decimal | None] | None = None) -> Markup:
+    """overall：單位 → 整個期間的值（只有平均類指標給，畫成 Overall 折線）。整條沒有資料的單位不畫。"""
+    ind = chart.indicator
+    years = chart.years
+    series = [s for s in chart.series if any(v is not None for v in s.values.values())]
+    overall = overall or {}
+    values = [float(v) for s in series for v in s.values.values() if v is not None]
+    values += [float(v) for s in series if (v := overall.get(s.unit_id)) is not None]
+    top = _nice_max(max(values, default=0))
+    plot_w, plot_h = BW - B_PAD_L - B_PAD_R, BH - B_PAD_T - B_PAD_B
+    bottom = B_PAD_T + plot_h
+    n = max(len(series), 1)
+    band = plot_w / n
+    gap = 2.19                                       # 柱組間距（柱寬倍數），同過往簡報
+    bar = band / (len(years) + gap)
+
+    def y(v: float) -> float:
+        return B_PAD_T + plot_h * (1 - min(v, top) / top)
+
+    def cx(i: int) -> float:
+        return B_PAD_L + band * (i + 0.5)
+
+    fmt = (lambda v: f"{v:.2f}") if ind.aggregate == "mean" else (lambda v: f"{v:g}")
+    parts = [f'<svg class="trend-chart bar" viewBox="0 0 {BW} {BH}" role="img" '
+             f'aria-label="{escape(ind.label)}逐年直條圖">']
+    for k in range(5):
+        v = top * k / 4
+        parts.append(f'<line x1="{B_PAD_L}" x2="{BW - B_PAD_R}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
+                     f'<text x="{B_PAD_L - 6}" y="{y(v) + 4:.1f}" text-anchor="end">{fmt(v)}</text>')
+    for i, s in enumerate(series):
+        left = cx(i) - len(years) * bar / 2
+        for k, yr in enumerate(years):
+            v = s.values[yr]
+            if v is None:
+                continue
+            tip = f"{s.label} {yr}：{fmt_trend(Decimal(v), ind)}"
+            parts.append(f'<rect x="{left + k * bar:.1f}" y="{y(float(v)):.1f}" width="{bar:.1f}" '
+                         f'height="{bottom - y(float(v)):.1f}" fill="{YEAR_COLORS[k % len(YEAR_COLORS)]}">'
+                         f'<title>{escape(tip)}</title></rect>')
+        weight = ' style="font-weight:700;fill:#c00000"' if s.is_ncu else ""
+        parts.append(f'<text x="{cx(i):.1f}" y="{bottom + 18}" text-anchor="middle"{weight}>{escape(s.label)}</text>')
+    points = [(cx(i), y(float(v)), v) for i, s in enumerate(series) if (v := overall.get(s.unit_id)) is not None]
+    if points:
+        pts = " ".join(f"{px:.1f},{py:.1f}" for px, py, _ in points)
+        parts.append(f'<polyline points="{pts}" fill="none" stroke="{OVERALL_COLOR}" stroke-width="2.5"/>')
+        for px, py, v in points:
+            parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4" fill="{OVERALL_COLOR}"/>'
+                         f'<text x="{px:.1f}" y="{py - 9:.1f}" text-anchor="middle" class="overall-label">'
+                         f'{fmt_trend(Decimal(v), ind)}</text>')
+    own = next((i for i, s in enumerate(series) if s.is_ncu), None)
+    if own is not None:
+        group = [float(v) for v in series[own].values.values() if v is not None]
+        if (v := overall.get(series[own].unit_id)) is not None:
+            group.append(float(v))
+        peak = y(max(group, default=0)) - (28 if points else 10)
+        top_y = max(peak, 2)
+        parts.append(f'<rect x="{cx(own) - band * 0.46:.1f}" y="{top_y:.1f}" width="{band * 0.92:.1f}" '
+                     f'height="{bottom + 28 - top_y:.1f}" rx="12" fill="none" stroke="#ff0000" stroke-width="3"/>')
+    # 圖例：每年一個色塊，平均類指標加 Overall
+    items = [(str(yr), YEAR_COLORS[k % len(YEAR_COLORS)], "bar") for k, yr in enumerate(years)]
+    if points:
+        items.append(("Overall", OVERALL_COLOR, "line"))
+    lx = BW / 2 - len(items) * 70 / 2
+    ly = BH - 14
+    for label, color, kind in items:
+        if kind == "bar":
+            parts.append(f'<rect x="{lx:.1f}" y="{ly - 9}" width="11" height="11" fill="{color}"/>')
+        else:
+            parts.append(f'<line x1="{lx - 4:.1f}" x2="{lx + 15:.1f}" y1="{ly - 3.5}" y2="{ly - 3.5}" '
+                         f'stroke="{color}" stroke-width="2.5"/><circle cx="{lx + 5.5:.1f}" cy="{ly - 3.5}" r="3.5" '
+                         f'fill="{color}"/>')
+        parts.append(f'<text x="{lx + 18:.1f}" y="{ly}">{label}</text>')
+        lx += 70
     parts.append("</svg>")
     return Markup("".join(parts))

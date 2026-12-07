@@ -122,6 +122,18 @@ button.danger { border-color: var(--danger); background: var(--danger); }
 .trend-item { min-width: 0; }
 .trend-chart { width: 100%; max-width: 560px; height: auto; display: block; }
 .trend-chart text { font-size: 11px; fill: #595959; }
+.trend-grid.bar { grid-template-columns: 1fr; }
+.trend-chart.bar { max-width: 1100px; }
+.trend-chart.bar text { font-size: 13px; }
+.trend-chart .overall-label { font-size: 14px; font-weight: 700; fill: #404040; }
+.trend-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 2rem; padding: .8rem 1rem; margin: .6rem 0 1rem;
+  border: 1px solid var(--line); border-left: 4px solid var(--primary); background: var(--panel); }
+.trend-style { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin: 0; }
+.trend-style-label { font-weight: 700; font-size: 1.05rem; }
+.segmented { display: inline-flex; border: 1px solid var(--primary); border-radius: 6px; overflow: hidden; }
+.segmented button { margin: 0; border: none; border-radius: 0; background: #fff; color: var(--primary); padding: .45rem 1.1rem; font-weight: 600; }
+.segmented button + button { border-left: 1px solid var(--primary); }
+.segmented button.active { background: var(--primary); color: #fff; }
 .trend-chart .grid { stroke: #d9d9d9; stroke-width: 1; }
 .swatch { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .4em; vertical-align: -.05em; }
 .notice { padding: .6rem .8rem; border-left: 4px solid var(--warn-line); background: var(--warn-soft); margin: .6rem 0; }

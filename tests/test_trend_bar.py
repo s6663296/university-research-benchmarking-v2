@@ -136,13 +136,30 @@ async def test_line_style_unchanged_by_default(session, done_run, tmp_path):
 
 
 def test_chart_style_toggle(client, web_done_run):
-    client.post(f"/runs/{web_done_run}/report-trends", data={"report_trends": "1"})
     text = client.get(f"/runs/{web_done_run}", params={"ind": "trend"}).text
-    assert 'value="line" checked' in text
+    assert 'value="line" class="active"' in text and "trend-chart bar" not in text   # 預設線圖
     r = client.post(f"/runs/{web_done_run}/report-trend-chart?grp=1", data={"report_trend_chart": "bar"},
                     follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].endswith("ind=trend&grp=1")
     text = client.get(f"/runs/{web_done_run}", params={"ind": "trend"}).text
-    assert 'value="bar" checked' in text
+    assert 'value="bar" class="active"' in text
+    assert text.count('class="trend-chart bar"') == len(TREND_INDICATORS)              # 網頁也改畫直條圖
+    assert "Overall" in text and 'stroke="#ff0000"' in text                             # FWCI 的 Overall 線、本系所紅框
     client.post(f"/runs/{web_done_run}/report-trend-chart", data={"report_trend_chart": "weird"})
-    assert 'value="line" checked' in client.get(f"/runs/{web_done_run}", params={"ind": "trend"}).text
+    assert 'value="line" class="active"' in client.get(f"/runs/{web_done_run}", params={"ind": "trend"}).text
+
+
+def test_bar_svg_old_deck_layout():
+    from decimal import Decimal
+
+    from app.reports.trends import Series, TrendChart
+    from app.web.trend_svg import YEAR_COLORS, bar_svg
+
+    chart = TrendChart("fwci", "benchmark", "x", [2021, 2022], [
+        Series(1, "清華", False, {2021: Decimal("0.85"), 2022: Decimal("1.87")}),
+        Series(2, "中央", True, {2021: Decimal("0.58"), 2022: Decimal("1.01")}),
+        Series(3, "空", False, {2021: None, 2022: None})])
+    svg = str(bar_svg(chart, {1: Decimal("1.11"), 2: Decimal("0.76"), 3: None}))
+    assert svg.count("<rect") >= 4 + 1                  # 2 校 × 2 年的柱＋紅框
+    assert YEAR_COLORS[0] in svg and YEAR_COLORS[1] in svg
+    assert ">1.11<" in svg and ">0.76<" in svg and "空" not in svg
