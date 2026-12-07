@@ -1,5 +1,6 @@
 """每個系所一份簡報，依範例報告的結構產出（設計 §9.2）。表格與文字為主，本系所列標紅；
-設定開啟時另加「逐年趨勢」章（PowerPoint 原生線圖，本系所紅色加粗）。
+設定開啟時另加「逐年趨勢」章（PowerPoint 原生圖表：線圖時本系所紅色加粗；
+直條圖時依研發處過往簡報的樣式，本系所紅框圈起）。
 
 所有頁面套用同一套版面（16:9）：
   頂部　章節標籤（例如「III. 資訊管理學系各指標比較」）＋ 頁面標題 ＋ 細線 ＋ 灰色副標（指標重要性）
@@ -38,7 +39,7 @@ from app.db.settings_store import get_setting
 from app.funding.service import count_text, funding_table, funding_warnings, money
 from app.mapping.parser import NCU_SHEET, is_ncu
 from app.mapping.service import units_of
-from app.metrics.indicators import BY_ID, importance_note
+from app.metrics.indicators import BY_ID, RANKING_TEXT, importance_note
 from app.reports.deck_layout import (AI_NOTE_H, BOTTOM, COL_BODY_GAP, COL_BODY_H, COL_BODY_Y, COL_HEAD_H, COL_HEAD_Y, CONTENT_W,
                                      FOOTER_H, FOOTER_RULE_Y, FOOTER_Y, GAP, HALF_W, KICKER_H, KICKER_Y, LABEL_H,
                                      LABEL_Y, LEFT_X, MARGIN, NOTE_H, NOTE_Y, RIGHT_X, RULE_H, RULE_Y, SLIDE_H,
@@ -459,6 +460,208 @@ def _line_chart(slide, chart: "TrendChart", box: Box, font_pt: float = 11, name:
     return c
 
 
+# 直條圖（研發處過往簡報「對標學校2021-2025 論文FWCI」的樣式）：橫軸各單位、每年一根柱，
+# 平均類指標另加整期的 Overall 折線（有數值標籤），本系所用紅色圓角框圈起來
+YEAR_COLORS = ("ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "264478", "9E480E", "636363", "997300", "255E91")
+OVERALL_COLOR = "4472C4"
+OVERALL_NAME = "Overall"
+BAR_PLOT = (0.05, 0.03, 0.935, 0.76)     # 繪圖區（不含座標軸標籤）在圖框內的位置：x、y、寬、高的比例
+BAR_GAP_WIDTH = 219                      # 柱組間距，同過往簡報
+
+
+def _nice_axis(hi: float, decimals: int) -> tuple[float, float]:
+    """數值軸最大值與間距：約十格以內、間距取 1/2/5 × 10^n，且不小於刻度能顯示的最小單位。"""
+    hi = max(hi, 10 ** -decimals)
+    raw = max(hi / 10, 10 ** -decimals)
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 5, 10) if m * mag >= raw - 1e-12)
+    if decimals == 0:
+        step = max(round(step), 1)
+    return round(math.ceil(hi / step - 1e-9) * step, decimals + 3), step
+
+
+def _el(tag: str, **attrs):
+    el = etree.Element(qn(tag))
+    for k, v in attrs.items():
+        el.set(k, str(v))
+    return el
+
+
+def _sub(parent, tag: str, **attrs):
+    el = _el(tag, **attrs)
+    parent.append(el)
+    return el
+
+
+def _solid(parent, color: str):
+    fill = _sub(parent, "a:solidFill")
+    _sub(fill, "a:srgbClr", val=color)
+    return fill
+
+
+def _overall_line(chart, number_format: str, font_pt: float) -> None:
+    """把最後一個數列（Overall）從直條圖搬到同座標軸的折線圖：藍線、圓點、粗體數值標籤在點的上方。
+    python-pptx 不支援組合圖，先當成直條數列寫進圖表（內嵌活頁簿才有這欄資料），再搬到 c:lineChart。"""
+    plot_area = chart._chartSpace.find(qn("c:chart")).find(qn("c:plotArea"))
+    bar = plot_area.find(qn("c:barChart"))
+    ser = bar.findall(qn("c:ser"))[-1]
+    bar.remove(ser)
+    for tag in ("c:spPr", "c:invertIfNegative"):
+        for el in ser.findall(qn(tag)):
+            ser.remove(el)
+    sp = _el("c:spPr")
+    ln = _sub(sp, "a:ln", w=28575, cap="rnd")
+    _solid(ln, OVERALL_COLOR)
+    _sub(ln, "a:round")
+    marker = _el("c:marker")
+    _sub(marker, "c:symbol", val="circle")
+    _sub(marker, "c:size", val=6)
+    msp = _sub(marker, "c:spPr")
+    _solid(msp, OVERALL_COLOR)
+    _solid(_sub(msp, "a:ln", w=9525), OVERALL_COLOR)
+    labels = _el("c:dLbls")
+    _sub(labels, "c:numFmt", formatCode=number_format, sourceLinked=0)
+    lsp = _sub(labels, "c:spPr")
+    _sub(lsp, "a:noFill")
+    _sub(_sub(lsp, "a:ln"), "a:noFill")
+    tx = _sub(labels, "c:txPr")
+    _sub(tx, "a:bodyPr")
+    _sub(tx, "a:lstStyle")
+    rpr = _sub(_sub(_sub(tx, "a:p"), "a:pPr"), "a:defRPr", sz=int(font_pt * 100), b=1)
+    _solid(rpr, "404040")
+    _sub(rpr, "a:latin", typeface=FONT)
+    _sub(rpr, "a:ea", typeface=FONT)
+    _sub(labels, "c:dLblPos", val="t")
+    for tag, val in (("showLegendKey", 0), ("showVal", 1), ("showCatName", 0), ("showSerName", 0),
+                     ("showPercent", 0), ("showBubbleSize", 0)):
+        _sub(labels, f"c:{tag}", val=val)
+    cat = ser.find(qn("c:cat"))
+    for el in (sp, marker, labels):
+        cat.addprevious(el)
+    _sub(ser, "c:smooth", val=0)
+    line = _el("c:lineChart")
+    _sub(line, "c:grouping", val="standard")
+    _sub(line, "c:varyColors", val=0)
+    line.append(ser)
+    _sub(line, "c:marker", val=1)
+    for ax in bar.findall(qn("c:axId")):
+        _sub(line, "c:axId", val=ax.get("val"))
+    bar.addnext(line)
+
+
+def _manual_plot_area(chart, x: float, y: float, w: float, h: float) -> None:
+    """繪圖區固定在圖框內的位置（不含座標軸標籤），紅框才算得出每組柱子的位置。"""
+    plot_area = chart._chartSpace.find(qn("c:chart")).find(qn("c:plotArea"))
+    old = plot_area.find(qn("c:layout"))
+    if old is not None:
+        plot_area.remove(old)
+    layout = _el("c:layout")
+    manual = _sub(layout, "c:manualLayout")
+    _sub(manual, "c:layoutTarget", val="inner")
+    _sub(manual, "c:xMode", val="edge")
+    _sub(manual, "c:yMode", val="edge")
+    for tag, val in (("x", x), ("y", y), ("w", w), ("h", h)):
+        _sub(manual, f"c:{tag}", val=f"{val:.4f}")
+    plot_area.insert(0, layout)
+
+
+@dataclass
+class BarGroup:
+    label: str
+    is_own: bool
+    values: list[float | None]       # 依年份
+    overall: float | None            # 整期的值（只有平均類指標畫 Overall 線）
+
+
+def _bar_chart(slide, years: list[int], groups: list[BarGroup], box: Box, number_format: str,
+               with_overall: bool, font_pt: float = 11, name: str = ""):
+    """橫軸為各單位，每年一根柱；with_overall 時加 Overall 折線。回傳 (chart, 數值軸最大值)。"""
+    decimals = len(number_format.split(".")[1]) if "." in number_format else 0
+    data = CategoryChartData(number_format=number_format)
+    data.categories = [g.label for g in groups]
+    for i, y in enumerate(years):
+        data.add_series(str(y), [g.values[i] for g in groups])
+    if with_overall:
+        data.add_series(OVERALL_NAME, [g.overall for g in groups])
+    frame = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h),
+                                   data)
+    if name:
+        frame.name = name
+    c = frame.chart
+    c.font.size = Pt(font_pt)
+    c.font.color.rgb = GRAY
+    _ea_font(c.font)
+    c.has_legend = True
+    c.legend.position = XL_LEGEND_POSITION.BOTTOM
+    c.legend.include_in_layout = False
+    c.legend.font.size = Pt(font_pt)
+    plot = c.plots[0]
+    plot.gap_width = BAR_GAP_WIDTH
+    plot.overlap = 0
+    for i, series in enumerate(list(plot.series)[:len(years)]):
+        series.format.fill.solid()
+        series.format.fill.fore_color.rgb = RGBColor.from_string(YEAR_COLORS[i % len(YEAR_COLORS)])
+        series.format.line.fill.background()
+        series.invert_if_negative = False
+    values = [v for g in groups for v in (*g.values, g.overall if with_overall else None) if v is not None]
+    top, step = _nice_axis(max(values, default=0), decimals)
+    value_axis = c.value_axis
+    value_axis.minimum_scale, value_axis.maximum_scale, value_axis.major_unit = 0, top, step
+    value_axis.has_major_gridlines = True
+    value_axis.major_gridlines.format.line.color.rgb = RGBColor(0xD9, 0xD9, 0xD9)
+    value_axis.format.line.fill.background()
+    value_axis.tick_labels.number_format = number_format
+    value_axis.tick_labels.number_format_is_linked = False
+    category_axis = c.category_axis
+    category_axis.format.line.color.rgb = RGBColor(0xD9, 0xD9, 0xD9)
+    category_axis.has_major_gridlines = False
+    if with_overall:
+        _overall_line(c, number_format, font_pt * 1.25)
+    _manual_plot_area(c, *BAR_PLOT)
+    return c, top
+
+
+def _own_frame(slide, groups: list[BarGroup], box: Box, top: float, with_overall: bool, font_pt: float,
+               name: str = ""):
+    """本系所那一組柱子＋橫軸標籤外圍的紅色圓角框（過往簡報手畫的紅框）。"""
+    index = next((i for i, g in enumerate(groups) if g.is_own), None)
+    if index is None or top <= 0:
+        return None
+    px, py, pw, ph = BAR_PLOT
+    band = box.w * pw / len(groups)
+    left = box.x + box.w * px + band * index + band * 0.04
+    values = [v for v in (*groups[index].values, groups[index].overall if with_overall else None) if v is not None]
+    peak = box.y + box.h * (py + ph * (1 - max(values, default=0) / top))
+    room = font_pt * PT * (2.6 if with_overall else 0.8)       # Overall 數值標籤在點的上方
+    y = max(int(peak - room), box.y)
+    bottom = box.y + box.h * (py + ph) + font_pt * PT * 2.2     # 包住橫軸標籤
+    shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Emu(int(left)), Emu(y), Emu(int(band * 0.92)),
+                                   Emu(int(bottom - y)))
+    shape.adjustments[0] = 0.12
+    shape.fill.background()
+    shape.line.color.rgb = RED
+    shape.line.width = Pt(2.5)
+    shape.shadow.inherit = False
+    if name:
+        shape.name = name
+    return shape
+
+
+def _highlight(run, color: str = "FFFF00") -> None:
+    """文字的螢光筆底色（a:highlight），同過往簡報黃底紅字的指標說明。"""
+    rpr = run._r.get_or_add_rPr()
+    for el in rpr.findall(qn("a:highlight")):
+        rpr.remove(el)
+    hl = _el("a:highlight")
+    _sub(hl, "a:srgbClr", val=color)
+    anchor = next((rpr.find(qn(t)) for t in ("a:latin", "a:ea", "a:cs", "a:sym", "a:hlinkClick")
+                   if rpr.find(qn(t)) is not None), None)
+    if anchor is not None:
+        anchor.addprevious(hl)
+    else:
+        rpr.append(hl)
+
+
 class DeckBuilder:
     """各份簡報共用的版面基底：內容頁、封面、頁尾與長文分頁，不含任何系所專屬內容。"""
 
@@ -667,6 +870,7 @@ class ReportBuilder(DeckBuilder):
         self.years = self.run.period_to - self.run.period_from + 1
         self.funding = funding_table(session, self.run, self.college)
         self.trends = bool(get_setting(session, "report_trends"))
+        self.trend_style = "bar" if get_setting(session, "report_trend_chart") == "bar" else "line"
         # 有經分表資料時，第 I 部分是計畫經費；有逐年趨勢時插在各指標之後、AI 總結之前
         chapters = [*(["funding"] if self.funding.has_data else []), "summary", "detail",
                     *(["trend"] if self.trends else []), "ai"]
@@ -905,6 +1109,49 @@ class ReportBuilder(DeckBuilder):
         notes.append(f"資料來源 Scopus、SciVal，資料取得日期 {self.notes.get('data_date', '')}；以論文出版年分年。")
         self._notes(slide, formula, "\n".join(notes))
 
+    def trend_bar_pages(self, indicator_id: str):
+        """逐年趨勢（直條圖版）：一頁一張全寬圖，對標學校、院內系所各一頁。"""
+        ind = BY_ID[indicator_id]
+        kicker = f"{self.numbers['trend']}. {self.ncu_dept}{TREND_CHAPTER}"
+        mean = ind.aggregate == "mean"
+        number_format = "0.00" if mean else "0"
+        for comparison, key, prefix in (("benchmark", self.ncu_dept, "對標學校"),
+                                        ("college", self.college, f"{self.college}內系所")):
+            chart = trend_chart(self.session, self.run_id, comparison, key, indicator_id, self.explainer,
+                                own_unit_id=self.unit_id)
+            if not chart.series:
+                continue
+            page = PageRef("trend_bar", f"trend_bar:{indicator_id}:{comparison}")
+            slide = self._slide(f"{prefix}{self.period} {ind.label}", kicker,
+                                f"{self.period}　{trend_label(ind)}", page)
+            note = "　".join(f"※{RANKING_TEXT[r]}" for r in ind.rankings)
+            if note:
+                role, box = self._here("note")
+                shape = self._fitted_text(slide, role, note, box, 16, 10, "body", RED, anchor=MSO_ANCHOR.TOP)
+                for para in shape.text_frame.paragraphs:
+                    for run in para.runs:
+                        _highlight(run)
+            overall = {r.unit_id: r.value for r in indicator_table(self.session, self.run_id, comparison, key,
+                                                                   indicator_id).rows} if mean else {}
+            series = [s for s in chart.series if any(v is not None for v in s.values.values())]
+            empty = [s.label for s in chart.series if s not in series]
+            groups = [BarGroup(s.label, s.is_ncu, [None if s.values[y] is None else float(s.values[y])
+                                                   for y in chart.years],
+                               None if overall.get(s.unit_id) is None else float(overall[s.unit_id]))
+                      for s in series]
+            role, box = self._here("chart")
+            font_pt = 11 * self.layout.scale("table")
+            if groups:
+                _, top = _bar_chart(slide, chart.years, groups, box, number_format, mean, font_pt, role)
+                _own_frame(slide, groups, box, top, mean, font_pt, role)
+            formula = ("計算方式\n" + ("柱：依出版年分組，該年有 FWCI 論文的平均；Overall：整個期間的 FWCI"
+                                        if mean else f"依出版年分組，每年{ind.label}的篇數（未除以教師數）"))
+            notes = [f"註：{RECENT_NOTE}"] if indicator_id in CITATION_BASED else []
+            if empty:
+                notes.append(f"無資料（未列入圖中）：{'、'.join(empty)}")
+            notes.append(f"資料來源 Scopus、SciVal，資料取得日期 {self.notes.get('data_date', '')}；以論文出版年分年。")
+            self._notes(slide, formula, "\n".join(notes))
+
     @cached_property
     def explainer(self) -> Explainer:
         """各趨勢頁共用，逐篇資料只載入一次。"""
@@ -929,7 +1176,10 @@ class ReportBuilder(DeckBuilder):
         self.count_page("intl_collab")
         if self.trends:
             for indicator_id in TREND_INDICATORS:
-                self.trend_page(indicator_id)
+                if self.trend_style == "bar":
+                    self.trend_bar_pages(indicator_id)
+                else:
+                    self.trend_page(indicator_id)
         if self.ai_text:
             self.ai_page()
         self._footer(f"{NCU_SHEET} {self.college} {self.ncu_dept}｜{self.period} 論文表現分析")

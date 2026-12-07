@@ -262,7 +262,8 @@ def trend_context(session: Session, run: Run, explainer: Explainer, grp: int) ->
                                title=trend_label(chart.indicator), recent=ind_id in CITATION_BASED))
     return dict(trend_groups=[GROUP_TITLES[g.comparison].format(g.key) for g in groups], trend_grp=grp,
                 trend_charts=charts, fmt_trend=fmt_trend, recent_note=RECENT_NOTE,
-                report_trends=get_setting(session, "report_trends"))
+                report_trends=get_setting(session, "report_trends"),
+                report_trend_chart=get_setting(session, "report_trend_chart"))
 
 
 def result_context(session: Session, run: Run, ind: str, sel: str = "", grp: int = 0, view: str = "") -> dict:
@@ -329,6 +330,16 @@ async def save_report_trends(request: Request, run_id: int, grp: int = 0, sessio
     get_run(session, run_id)
     form = await request.form()
     set_setting(session, "report_trends", form.get("report_trends") == "1")
+    return RedirectResponse(f"/runs/{run_id}?ind=trend&grp={grp}", status_code=303)
+
+
+@router.post("/runs/{run_id}/report-trend-chart")
+async def save_report_trend_chart(request: Request, run_id: int, grp: int = 0,
+                                  session: Session = Depends(get_session)):
+    """逐年趨勢章的圖表樣式：線圖或直條圖（研發處過往簡報樣式）；全系統的設定。"""
+    get_run(session, run_id)
+    form = await request.form()
+    set_setting(session, "report_trend_chart", "bar" if form.get("report_trend_chart") == "bar" else "line")
     return RedirectResponse(f"/runs/{run_id}?ind=trend&grp={grp}", status_code=303)
 
 
