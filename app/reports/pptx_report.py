@@ -32,11 +32,11 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
-from sqlalchemy import func, select
+
 from sqlalchemy.orm import Session
 
 from app.ai import chart_images
-from app.db.models import Anomaly, Run
+from app.db.models import Run
 from app.db.settings_store import get_setting
 from app.funding.service import count_text, funding_table, funding_warnings, money
 from app.mapping.parser import NCU_SHEET, is_ncu
@@ -775,8 +775,6 @@ class DeckBuilder:
     def __init__(self, session: Session, run_id: int):
         self.session, self.run_id = session, run_id
         self.run = session.get(Run, run_id)
-        self.open_anomalies = session.scalar(select(func.count()).select_from(Anomaly).where(
-            Anomaly.run_id == run_id, Anomaly.status != "confirmed"))
         self.prs = Presentation(TEMPLATE)
         self.layouts = {layout.name: layout for layout in self.prs.slide_layouts}
         self.layout = Layout(get_setting(session, "deck_layout"))
@@ -805,19 +803,14 @@ class DeckBuilder:
         return shape
 
     def _slide(self, title: str, kicker: str = "", subtitle: str = "", page: PageRef | None = None):
-        """內容頁：章節標籤、標題、細線、副標；有待確認資料時右上角標示。位置與字級依版面設定。"""
+        """內容頁：章節標籤、標題、細線、副標。位置與字級依版面設定。
+        （2026-12-08 研發處：右上角「本報告含 N 項待人工確認資料」不放進簡報，待確認只在網頁上處理）"""
         slide = self.prs.slides.add_slide(self.layouts["只有標題"])
         self.page_refs.append(page)
         index = len(self.prs.slides) - 1
-        banner_w = 4200000 if self.open_anomalies else 0
         if kicker:
             box = self._box(page, "common", "kicker")
-            if self.open_anomalies:      # 不蓋到右上角的待確認提示
-                box = box._replace(w=max(min(box.w, SLIDE_W - MARGIN - banner_w - 100000 - box.x), MIN_SIZE))
             self._fitted_text(slide, "common/kicker", kicker, box, 12, 9, "title", BLUE, True, MSO_ANCHOR.MIDDLE)
-        if self.open_anomalies:
-            _text(slide, f"※本報告含 {self.open_anomalies} 項待人工確認資料", SLIDE_W - MARGIN - banner_w, KICKER_Y,
-                  banner_w, KICKER_H, Pt(11), RED, True, PP_ALIGN.RIGHT, MSO_ANCHOR.MIDDLE)
         box = self._box(page, "common", "title")
         shape = slide.shapes.title
         shape.left, shape.top, shape.width, shape.height = Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h)

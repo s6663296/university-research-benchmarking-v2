@@ -103,7 +103,7 @@ async def test_pending_banner_and_missing_teacher(session, done_run, tmp_path):
     session.add(Anomaly(run_id=done_run.id, unit_id=ru.unit_id, kind="zero_results", detail="x", status="open"))
     session.commit()
     p = build(session, done_run, tmp_path)
-    assert "待人工確認" in texts_on(p.slides[4])
+    assert not any("待人工確認" in texts_on(s) for s in p.slides)     # 研發處：簡報不放待確認提示
 
 
 async def test_self_citation_footnote(session, done_run, tmp_path):
