@@ -34,8 +34,8 @@ def test_fixtures_have_no_api_key():
 
 
 def test_year_ranges():
-    assert scival_year_ranges(2021, 2025, 2026) == ("5yrs", "5yrsAndCurrentAndFuture")
-    assert scival_year_ranges(2019, 2023, 2026) == ("10yrs", "10yrsAndCurrentAndFuture")
+    assert scival_year_ranges(2021, 2025, 2026) == ("5yrsAndCurrentAndFuture", None)
+    assert scival_year_ranges(2016, 2020, 2026) == ("10yrs", "3yrsAndCurrentAndFuture")
     with pytest.raises(ValueError, match="今年"):
         scival_year_ranges(2022, 2026, 2026)
     with pytest.raises(ValueError):
