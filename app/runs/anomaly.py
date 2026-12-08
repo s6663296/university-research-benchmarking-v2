@@ -67,11 +67,14 @@ def mark_unchanged(found: list[Anomaly], before: dict[tuple[int | None, str], st
 
 
 def _previous_count(session: Session, run: Run, unit: Unit) -> tuple[int, int] | None:
-    """上一個已完成版本中，同一（學校, 中大系所, 英文名稱）的篇數：(run_id, 篇數)。"""
+    """上一個期間相同的已完成版本中，同一（學校, 中大系所, 英文名稱）的篇數：(run_id, 篇數)。
+
+    期間不同時篇數本來就不同（例如 2 年對 5 年），不能拿來比。"""
     row = session.execute(
         select(RunUnit.run_id, RunUnit.eid_count)
         .join(Unit, Unit.id == RunUnit.unit_id).join(Run, Run.id == RunUnit.run_id)
         .where(Run.id < run.id, Run.status == "done", RunUnit.status == "done",
+               Run.period_from == run.period_from, Run.period_to == run.period_to,
                Unit.school == unit.school, Unit.ncu_dept == unit.ncu_dept, Unit.dept_en == unit.dept_en)
         .order_by(Run.id.desc()).limit(1)).first()
     return (row.run_id, row.eid_count) if row and row.eid_count is not None else None
