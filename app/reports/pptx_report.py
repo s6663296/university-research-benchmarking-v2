@@ -608,12 +608,27 @@ def _bar_layout(box: Box, groups: int, clipped: bool) -> tuple[Box, tuple[float,
 MAX_LABEL_LINES = 3                      # 橫軸標籤最多折成幾行（系所全名較長時）
 
 
-def _label_lines(groups: list[BarGroup], box: Box, area, font_pt: float) -> int:
-    """橫軸標籤水平排、放不下就折行（不旋轉、不截斷），估算最長的標籤要幾行。中文字寬約等於字級。"""
+def _per_line(groups: list[BarGroup], box: Box, area, font_pt: float) -> int:
+    """每組柱子下方一行放得下幾個字（中文字寬約等於字級）。"""
     band_pt = box.w * area[2] / max(len(groups), 1) / PT
-    per_line = max(int(band_pt * 0.9 / font_pt), 2)
+    return max(int(band_pt * 0.9 / font_pt), 2)
+
+
+def _label_lines(groups: list[BarGroup], box: Box, area, font_pt: float) -> int:
+    """橫軸標籤水平排、放不下就折行（不旋轉、不截斷），估算最長的標籤要幾行。"""
+    per_line = _per_line(groups, box, area, font_pt)
     longest = max((len(g.label) for g in groups), default=0)
     return min(max(math.ceil(longest / per_line), 1), MAX_LABEL_LINES)
+
+
+def _wrap_label(label: str, per_line: int) -> str:
+    """自己先換行（各行字數平均，不會剩一個字單獨一行）：PowerPoint 遇到放不下的標籤會隔一個才顯示一個，
+    不會自動折行。"""
+    if len(label) <= per_line:
+        return label
+    lines = min(math.ceil(len(label) / per_line), MAX_LABEL_LINES)
+    size = math.ceil(len(label) / lines)
+    return "\n".join(label[i:i + size] for i in range(0, len(label), size))
 
 
 def _label_room(groups: list[BarGroup], box: Box, area, font_pt: float):
@@ -624,12 +639,28 @@ def _label_room(groups: list[BarGroup], box: Box, area, font_pt: float):
 
 
 def _horizontal_labels(axis) -> None:
-    """橫軸標籤固定水平（rot=0）：PowerPoint 放不下時會改成斜排並截成「材料科學…」，固定水平後改為折行。"""
-    tx = axis._element.find(qn("c:txPr"))
+    """橫軸標籤固定水平（rot=0）、每個都顯示（tickLblSkip=1）：PowerPoint 放不下時會斜排截成「材料科學…」，
+    或隔一個才顯示一個；標籤本身已用 _wrap_label 換好行。"""
+    ax = axis._element
+    tx = ax.find(qn("c:txPr"))
     body = tx.find(qn("a:bodyPr")) if tx is not None else None
     if body is not None:
         body.set("rot", "0")
         body.set("vert", "horz")
+    for old in ax.findall(qn("c:tickLblSkip")):
+        ax.remove(old)
+    skip = _el("c:tickLblSkip", val=1)
+    after = next((ax.find(qn(t)) for t in ("c:lblOffset", "c:lblAlgn", "c:auto", "c:crosses", "c:crossesAt")
+                  if ax.find(qn(t)) is not None), None)
+    if after is not None:
+        after.addnext(skip)
+    else:
+        before = next((ax.find(qn(t)) for t in ("c:tickMarkSkip", "c:noMultiLvlLbl") if ax.find(qn(t)) is not None),
+                      None)
+        if before is not None:
+            before.addprevious(skip)
+        else:
+            ax.append(skip)
 
 
 def _bar_chart(slide, years: list[int], groups: list[BarGroup], box: Box, number_format: str,
@@ -643,8 +674,9 @@ def _bar_chart(slide, years: list[int], groups: list[BarGroup], box: Box, number
     top, step = bar_axis(bars, lines, decimals, with_overall)
     box, area = _bar_layout(box, len(groups), any(v > top for v in bars))
     area = _label_room(groups, box, area, font_pt)
+    per_line = _per_line(groups, box, area, font_pt)
     data = CategoryChartData(number_format=number_format)
-    data.categories = [g.label for g in groups]
+    data.categories = [_wrap_label(g.label, per_line) for g in groups]
     for i, y in enumerate(years):
         data.add_series(str(y), [g.values[i] for g in groups])
     if with_overall:

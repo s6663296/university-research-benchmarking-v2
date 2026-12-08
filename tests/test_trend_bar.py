@@ -313,3 +313,24 @@ def test_long_labels_stay_horizontal_and_wrap():
     frame = _own_frame(slide, groups, frame_box, top, False, 11, area=area)
     plot_bottom = frame_box.y + frame_box.h * (area[1] + area[3])
     assert frame.top + frame.height >= plot_bottom + 11 * 12700 * 1.25 * lines
+
+
+def test_long_labels_prewrapped_and_never_skipped():
+    """PowerPoint 放不下標籤時會隔一個才顯示一個（不會自動折行）：標籤先換好行，並強制每個都顯示。"""
+    from app.reports.pptx_report import _wrap_label
+    assert _wrap_label("土木工程學系", 8) == "土木工程學系"
+    assert _wrap_label("材料科學與工程研究所", 6) == "材料科學與\n工程研究所"       # 平均分行，不剩一個字
+    assert _wrap_label("化學工程與材料工程學系", 4) == "化學工程\n與材料工\n程學系"   # 最多三行
+    box = DEFAULT_LAYOUT["trend_bar"]["chart"]
+    names = ["環境工程研究所", "化學工程與材料工程學系", "材料科學與工程研究所", "機械工程學系", "土木工程學系",
+             "光機電工程研究所"]
+    groups = [BarGroup(n, i == 1, [90, 92, 96, 99, 119], None) for i, n in enumerate(names)]
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    chart, *_ = _bar_chart(slide, [2021, 2022, 2023, 2024, 2025], groups, box, "0", False, 16)
+    cats = list(chart.plots[0].categories)
+    assert any("\n" in c for c in cats) and [c.replace("\n", "") for c in cats] == names
+    ax = chart.category_axis._element
+    assert ax.find(qn("c:tickLblSkip")).get("val") == "1"
+    order = [el.tag.split("}")[1] for el in ax]
+    assert order.index("tickLblSkip") > order.index("lblOffset")      # 依 schema 順序，PowerPoint 才打得開
