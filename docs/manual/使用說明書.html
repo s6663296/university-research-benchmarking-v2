@@ -310,7 +310,7 @@ a{color:inherit}
     <thead><tr><th>類型</th><th>代表什麼</th><th>怎麼處理</th></tr></thead>
     <tbody>
       <tr><td data-l="類型">Scopus 查到 0 篇</td><td data-l="代表什麼">用對標學校資料表上的英文系名查不到任何論文</td><td data-l="怎麼處理">到 <span class="path">對標學校資料表</span> 核對英文系名，改好後到 <span class="path">分析設定</span> 重新建立分析。這個系確實沒有論文（例如剛成立）的話，在備註寫原因，按 <span class="ui">標為已確認</span></td></tr>
-      <tr><td data-l="類型">篇數與上一版差異過大</td><td data-l="代表什麼">跟上一次完成的分析相比，篇數變化超過門檻（門檻在 <span class="path">設定</span> 的「篇數變化門檻」）</td><td data-l="怎麼處理">有原因（系所合併、改名）：備註寫原因，按 <span class="ui">標為已確認</span>。找不到原因：核對英文系名，再重新建立分析</td></tr>
+      <tr><td data-l="類型">篇數與上一版差異過大</td><td data-l="代表什麼">跟上一次<strong>期間相同</strong>的已完成分析相比，篇數變化超過門檻（門檻在 <span class="path">設定</span> 的「篇數變化門檻」）。期間不同的分析（例如 2024–2025 和 2021–2025）不會拿來比；第一次跑某個期間時不會出現這項</td><td data-l="怎麼處理">有原因（系所合併、改名）：備註寫原因，按 <span class="ui">標為已確認</span>。找不到原因：核對英文系名，再重新建立分析</td></tr>
       <tr><td data-l="類型">缺教師數</td><td data-l="代表什麼">這個單位沒有教師數，師均無法計算</td><td data-l="怎麼處理">到 <span class="path">教師人數統計表</span> 填上人數，再到 <span class="path">分析設定</span> 重新建立分析。<strong>按「重新抓取」不會補上教師數</strong></td></tr>
       <tr><td data-l="類型">抓取失敗</td><td data-l="代表什麼">向 API 取資料時出錯</td><td data-l="怎麼處理">按 <span class="ui">重新抓取</span> 再試一次；確認在校內網路或已連 VPN；回首頁按 <span class="ui">檢查連線</span>。還是失敗，把「說明」欄的文字傳給系統管理人員</td></tr>
       <tr><td data-l="類型">SciVal 缺少部分論文</td><td data-l="代表什麼">Scopus 查到的論文中，有幾篇 SciVal 還沒有指標（說明欄會列出 EID）</td><td data-l="怎麼處理">不急：一週後再按 <span class="ui">重新抓取</span>。急著出報告：備註寫「SciVal 尚未收錄」，按 <span class="ui">標為已確認</span>。篇數少時對結果影響很小</td></tr>
@@ -643,6 +643,7 @@ a{color:inherit}
   <div class="qa"><h3>AI 總結寫得太長或語氣不對</h3><p>在總結下方的「輸入微調要求」用一句話說要怎麼改，按 <span class="ui">微調</span>，見「<a href="#ai">AI 總結與圖表分析</a>」。</p></div>
   <div class="qa"><h3>放進簡報的圖表分析是舊的</h3><p>放入後又改了圖表說明或重新產生，要再按一次 <span class="ui">重新把圖表放進簡報</span>，簡報才會換成新圖。</p></div>
   <div class="qa"><h3>分析設定的院內比較，系所勾選框是灰的不能改</h3><p>本次要分析的系所一定會納入院內比較，所以會被鎖住。上方「學院與系所」勾了整個學院時，院內比較的系所就會全部鎖住。只想比部分系所的話，上方只勾要分析的系所，其他系所就能在院內比較自由勾選。</p></div>
+  <div class="qa"><h3>出現「篇數與上一版差異過大」，但英文系名沒有改過</h3><p>先看說明欄寫的是跟哪一次分析比（「上一版（分析 #n）」），到 <span class="path">版本紀錄</span> 確認那次分析的期間。系統只會跟期間相同的分析比較；12 月 8 日以前的版本會拿期間不同的分析來比而誤報，這類舊的提示在備註寫「上一版期間不同」，按 <span class="ui">標為已確認</span> 即可。期間相同還是差很多，才需要核對英文系名。</p></div>
   <div class="qa"><h3>換了一台電腦，資料怎麼搬</h3><p>把舊電腦的 <code>%LOCALAPPDATA%\ResearchBenchmarking</code> 整個資料夾複製到新電腦的同一個位置，再安裝系統即可。</p></div>
 </section>
 </main>
