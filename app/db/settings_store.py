@@ -21,7 +21,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "max_backoff_sec": 120,               # 限速時單次等待的上限秒數
     "anomaly_change_threshold": 0.30,
     "teacher_column": "total",            # 或 "asst_prof_plus"
-    "self_citation_strategy": "scival_pubset_ref",
+    "self_citation_strategy": "scopus_co_exclude_self",   # 預設用 Scopus Citation Overview API（2026-12-08 研發處）
     "rank_highlight_top": 2,              # 排名總表中名次 ≤ 2 標紅（範例第 4 頁）
     "ai_model": "claude-sonnet-5-5",        # AI 摘要使用的 Claude 模型
     "ai_effort": "medium",                # 思考程度（output_config.effort）

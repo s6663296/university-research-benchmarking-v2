@@ -145,7 +145,7 @@ def test_strategy_ids():
 def test_removed_strategies_still_label_old_runs():
     for old in ("scival_param", "scopus_citation_overview"):
         assert "已移除" in get_strategy(old).label and not get_strategy(old).in_set
-        assert usable_strategy_id(old) == "scival_pubset_ref"
+        assert usable_strategy_id(old) == "scopus_co_exclude_self"   # 改用預設策略
     assert usable_strategy_id("none") == "none"
 
 

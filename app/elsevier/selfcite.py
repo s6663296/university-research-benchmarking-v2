@@ -36,7 +36,7 @@ STRATEGIES: dict[str, SelfCitationStrategy] = {s.id: s for s in (
     SelfCitationStrategy("none", "不排除自我引用", in_set=False),
 )}
 
-DEFAULT_STRATEGY = "scival_pubset_ref"
+DEFAULT_STRATEGY = "scopus_co_exclude_self"   # 2026-12-08 起預設用 Citation Overview API
 
 # 2026-12-04 併入 scival_pubset_ref：定義與數字相同，只差在抓多少篇參考文獻。舊分析照原本的算法續查
 MERGED: dict[str, tuple[str, SelfCitationStrategy]] = {

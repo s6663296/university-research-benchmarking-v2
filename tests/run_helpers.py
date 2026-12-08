@@ -116,5 +116,11 @@ def fake_client() -> ElsevierClient:
 
 
 def make_run(session, **kw):
+    """測試資料只模擬了 SciVal Publication Set 的自我引用（FakeElsevier），固定用這個策略，
+    不跟著系統預設（2026-12-08 起預設改為 Citation Overview）。"""
     seed(session)
+    from app.db.models import AppSetting
+    from app.db.settings_store import set_setting
+    if session.get(AppSetting, "self_citation_strategy") is None:     # 測試自己設過的就照它
+        set_setting(session, "self_citation_strategy", "scival_pubset_ref")
     return create_run(session, default_config(**kw), today=TODAY)
