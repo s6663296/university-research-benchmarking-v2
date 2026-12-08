@@ -148,9 +148,16 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
                       only_unfinished: bool = False, unit_ids: set[int] | None = None,
                       use_cache: bool | None = None, live: dict[int, InSetSelfCitations] | None = None) -> None:
     """live：執行期間把排除自我引用的進度物件放在 live[run_id]，首頁流程圖讀它顯示細部進度。"""
+    current_year = date.today().year
     with session_factory() as s:
         run = s.get(Run, run_id)
         cfg = RunConfig.from_json(run.scope_json)
+        try:
+            metric_range, supplement_range = scival_year_ranges(run.period_from, run.period_to, current_year)
+        except ValueError as e:
+            run.status, run.error = "failed", str(e)
+            s.commit()
+            return
         if unit_ids is None or run.status != "done":  # 已完成的分析重新抓取單位時維持已完成，結果頁照常顯示
             run.status, run.error = "running", None
         q = select(RunUnit).where(RunUnit.run_id == run_id)
@@ -176,7 +183,6 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
         strategy = get_strategy(run.self_citation_strategy)
         period_from = run.period_from
         created_at = run.created_at
-        _, cite_range = scival_year_ranges(run.period_from, run.period_to, run.created_at.year)
         # 一次只處理幾個單位：全校分析時不會所有單位同時湧入，進度也會逐一完成而不是全部卡在半途。
         # 負載平衡時請求會分散到各組 Key 並行送出，同時處理的單位數也跟著乘上 Key 的組數
         keys = len(client.api_keys) if client.load_balance else 1
@@ -187,14 +193,14 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
         if only_unfinished and cfg.force_refresh and client.cache is not None:
             # 不使用快取：接續只沿用這次分析暫停前抓到的，之前其他分析留下的照樣重抓
             client.cache.since = created_at
-    # 被引數要含今年以後的引用，用 cite_range；其他指標在兩種 yearRange 下逐篇結果相同（實測 100 篇），
-    # 所以整批改用 cite_range，被引數與其他指標同一次請求。SciVal 逐篇指標忽略 includeSelfCitations，
-    # 一律取含自我引用的數字，需要排除時再減去組內互引
-    fetcher = MetricsFetcher(client, year_range=cite_range, include_self="true", use_cache=use_cache)
+    # SciVal 的 10yrs 只到去年。舊期先抓完整年度，再補今年起的被引數，最後依原策略排除自我引用。
+    fetcher = MetricsFetcher(client, year_range=metric_range, include_self="true", use_cache=use_cache)
+    supplement = (MetricsFetcher(client, year_range=supplement_range, include_self="true",
+                                 use_cache=use_cache, citation_only=True) if supplement_range else None)
     if not strategy.excludes:
         in_set = None
     elif strategy.citation_overview:   # 引用年從期間起始年到今年，總數另含之前與之後的引用
-        in_set = CitationOverviewSelfCitations(client, year_from=period_from, year_to=date.today().year,
+        in_set = CitationOverviewSelfCitations(client, year_from=period_from, year_to=current_year,
                                                use_cache=use_cache)
     elif strategy.ref_filter:
         in_set = RefSelfCitations(client, use_cache=use_cache)
@@ -260,7 +266,10 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
                                             strict=in_set is not None)
             # 先記下篇數：失敗時看 eid_count 有沒有值，就知道是卡在 Scopus 還是 SciVal
             update(ru_ids, status="scival", eid_count=len(docs))
-            return docs, await fetcher.fetch([d.scopus_id for d in docs])
+            metrics = await fetcher.fetch([d.scopus_id for d in docs])
+            if supplement is not None:
+                await supplement.add_recent_citations(metrics, year_from=current_year)
+            return docs, metrics
         except Exception as e:  # 單一單位的錯誤不影響其他單位
             fail(ru_ids, "", e)
             return None

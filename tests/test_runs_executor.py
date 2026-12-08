@@ -2,6 +2,8 @@ import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+import httpx
+import pytest
 from sqlalchemy import func, select
 
 from app.db.models import Anomaly, Result, Run, RunPublication, RunUnit, Unit
@@ -11,6 +13,7 @@ from app.runs.anomaly import resolve_anomaly
 from app.db.settings_store import get_setting, set_setting
 from app.runs.executor import execute_run, recompute, recompute_flagged
 from app.runs.manager import mark_interrupted
+from tests.elsevier_fixtures import SCIVAL_URL
 from tests.run_helpers import PAPERS, FakeElsevier, fake_client, make_run
 
 
@@ -72,6 +75,58 @@ async def test_each_paper_requested_from_scival_once_with_citations(session, ses
     pubs = session.scalars(select(RunPublication).where(RunPublication.run_id == run.id)).all()
     assert len(pubs) == 20 + 20 + 10 + 30 + 7
     assert all(json.loads(p.metrics_json)["citations"] is not None for p in pubs)
+
+
+@pytest.mark.parametrize("supplement_available", [True, False])
+async def test_older_run_combines_scival_citation_years(session, session_factory, respx_mock, monkeypatch,
+                                                       supplement_available):
+    from app.runs import executor
+    from tests.run_helpers import TODAY
+
+    class RunDate(date):
+        @classmethod
+        def today(cls):
+            return TODAY
+
+    monkeypatch.setattr(executor, "date", RunDate)
+    set_setting(session, "self_citation_strategy", "none")
+    run = make_run(session, year_from=2016, year_to=2020)
+    FakeElsevier().install(respx_mock)
+
+    def scival(request):
+        params = request.url.params
+        if params["yearRange"] == "10yrs":
+            assert "FieldWeightedCitationImpact" in params["metricTypes"]
+            metrics = [
+                {"metricType": "FieldWeightedCitationImpact", "valueByYear": {"2016": 1.5}},
+                {"metricType": "CitationCount", "valueByYear": {"2016": 2, "2025": 3}},
+            ]
+        elif params["yearRange"] == "3yrsAndCurrentAndFuture":
+            assert params["metricTypes"] == "CitationCount"
+            if not supplement_available:
+                return httpx.Response(200, json={"results": []})
+            metrics = [{"metricType": "CitationCount", "valueByYear": {"2025": 3, "2026": 5, "2027": 7}}]
+        else:
+            return httpx.Response(400)
+        return httpx.Response(200, json={"results": [
+            {"publication": {"id": sid, "publicationYear": 2016}, "metrics": metrics}
+            for sid in params["publicationIds"].split(",")
+        ]})
+
+    respx_mock.get(url__regex=SCIVAL_URL).mock(side_effect=scival)
+    await execute_run(run.id, session_factory, fake_client())
+    session.expire_all()
+    unit = run_unit(session, run.id, "中央", "資訊管理學系")
+    pubs = session.scalars(select(RunPublication).where(RunPublication.run_id == run.id,
+                                                        RunPublication.unit_id == unit.unit_id)).all()
+    if supplement_available:
+        assert unit.status == "done"
+        assert len(pubs) == 20
+        assert {(m["citations"], m["fwci"]) for m in map(lambda p: json.loads(p.metrics_json), pubs)} == {(17, "1.5")}
+    else:
+        assert unit.status == "failed"
+        assert "SciVal" in unit.error
+        assert pubs == []
 
 
 async def test_ranks_within_group(session, session_factory, respx_mock):

@@ -26,16 +26,16 @@ class PubMetrics:
     raw: dict = field(default_factory=dict)
 
 
-def scival_year_ranges(year_from: int, year_to: int, current_year: int) -> tuple[str, str]:
-    """回傳（指標用, 被引數用）的 SciVal yearRange。SciVal 只支援從去年往回 5 年或 10 年。"""
+def scival_year_ranges(year_from: int, year_to: int, current_year: int) -> tuple[str, str | None]:
+    """回傳主要指標以及補查今年起被引數的 SciVal yearRange。"""
     if year_from > year_to:
         raise ValueError("期間起始年不可晚於結束年")
     if year_to >= current_year:
         raise ValueError("期間不可包含今年（SciVal 只提供到去年為止的完整年度）")
     if year_from >= current_year - 5:
-        return "5yrs", "5yrsAndCurrentAndFuture"
+        return "5yrsAndCurrentAndFuture", None
     if year_from >= current_year - 10:
-        return "10yrs", "10yrsAndCurrentAndFuture"
+        return "10yrs", "3yrsAndCurrentAndFuture"
     raise ValueError(f"SciVal 只提供近 10 年的資料，起始年不可早於 {current_year - 10}")
 
 
@@ -55,8 +55,12 @@ def _has(metric: dict | None, key: str, value) -> bool | None:
     return any(year_sum(v) > 0 for v in found) if found else None
 
 
-def citation_count(result: dict) -> int:
-    return sum(year_sum(m) for m in result.get("metrics", []) if m.get("metricType") == "CitationCount")
+def citation_count(result: dict, *, year_from: int = 0) -> int:
+    return sum(
+        value or 0
+        for metric in result.get("metrics", []) if metric.get("metricType") == "CitationCount"
+        for year, value in (metric.get("valueByYear") or {}).items() if int(year) >= year_from
+    )
 
 
 def parse_result(result: dict) -> PubMetrics:
@@ -96,11 +100,15 @@ class MetricsFetcher:
     """
 
     def __init__(self, client: ElsevierClient, *, year_range: str, include_self: str | None = None,
-                 use_cache: bool):
+                 use_cache: bool, citation_only: bool = False):
         self.client = client
         self.use_cache = use_cache
+        self.citation_only = citation_only
+        metric_types = "CitationCount" if citation_only else METRIC_TYPES
+        if include_self is not None and not citation_only:
+            metric_types += ",CitationCount"
         self.params = {
-            "metricTypes": METRIC_TYPES + (",CitationCount" if include_self is not None else ""),
+            "metricTypes": metric_types,
             "yearRange": year_range,
             "byYear": "true",
             "journalImpactType": "CiteScore",
@@ -129,6 +137,14 @@ class MetricsFetcher:
                 raise
         results = [await self._results[sid] for sid in dict.fromkeys(ids)]
         return {m.scopus_id: m for m in map(parse_result, filter(None, results))}
+
+    async def add_recent_citations(self, metrics: dict[str, PubMetrics], *, year_from: int) -> None:
+        """補上主要查詢未涵蓋的年份，保留兩次查詢的原始資料。"""
+        recent = await self.fetch([sid for sid, m in metrics.items() if m.citations is not None])
+        for sid, supplement in recent.items():
+            m = metrics[sid]
+            m.citations += citation_count(supplement.raw, year_from=year_from)
+            m.raw = {**m.raw, "citationSupplement": supplement.raw}
 
     async def _load(self, ids: list[str]) -> None:
         cache = self.client.cache
@@ -170,6 +186,10 @@ class MetricsFetcher:
         source = data.get("dataSource") or {}
         self.data_source = source or self.data_source
         found = {str(r.get("publication", {}).get("id")): r for r in data.get("results", [])}
+        if self.citation_only:
+            for sid in chunk:
+                if not any(m.get("metricType") == "CitationCount" for m in found.get(sid, {}).get("metrics", [])):
+                    raise ElsevierError(200, True, f"SciVal 未回傳論文 {sid} 的補充被引數")
         entries = {sid: {"result": found.get(sid), "dataSource": source} for sid in chunk}
         if self.client.cache is not None:
             self.client.cache.put_many(METRICS_PATH, {self._key(sid): e for sid, e in entries.items()})
