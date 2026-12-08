@@ -1187,7 +1187,8 @@ class ReportBuilder(DeckBuilder):
         kicker = f"{self.numbers['trend']}. {self.ncu_dept}{TREND_CHAPTER}"
         mean = ind.aggregate == "mean"
         number_format = "0.00" if mean else "0"
-        for comparison, key, prefix in (("benchmark", self.ncu_dept, "對標學校"),
+        # 對標比較的橫軸只寫校名（字太多會擠），標題寫出系所名，依所選系所自動帶入
+        for comparison, key, prefix in (("benchmark", self.ncu_dept, f"{self.ncu_dept}對標學校"),
                                         ("college", self.college, f"{self.college}內系所")):
             chart = trend_chart(self.session, self.run_id, comparison, key, indicator_id, self.explainer,
                                 own_unit_id=self.unit_id)
@@ -1203,8 +1204,8 @@ class ReportBuilder(DeckBuilder):
                 for para in shape.text_frame.paragraphs:
                     for run in para.runs:
                         _highlight(run)
-            overall = {r.unit_id: r.value for r in indicator_table(self.session, self.run_id, comparison, key,
-                                                                   indicator_id).rows} if mean else {}
+            rows = indicator_table(self.session, self.run_id, comparison, key, indicator_id).rows
+            overall = {r.unit_id: r.value for r in rows} if mean else {}
             series = [s for s in chart.series if any(v is not None for v in s.values.values())]
             empty = [s.label for s in chart.series if s not in series]
             groups = [BarGroup(s.label, s.is_ncu, [None if s.values[y] is None else float(s.values[y])

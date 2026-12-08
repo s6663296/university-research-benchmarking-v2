@@ -41,7 +41,7 @@ async def test_bar_pages_one_chart_per_comparison(session, done_run, tmp_path):
     slides = trend_slides(p)
     assert len(slides) == 2 * len(TREND_INDICATORS)     # 對標學校、院內系所各一頁
     first = texts_on(slides[0])
-    assert "III. 資訊管理學系逐年趨勢" in first and "對標學校2021-2025 論文總篇數" in first
+    assert "III. 資訊管理學系逐年趨勢" in first and "資訊管理學系對標學校2021-2025 論文總篇數" in first
     assert "管理學院內系所2021-2025 論文總篇數" in texts_on(slides[1])
     for slide in slides:
         charts = [s.chart for s in slide.shapes if s.has_chart]
@@ -57,9 +57,19 @@ async def test_bar_values_are_trend_transposed(session, done_run, tmp_path):
     slide = trend_slides(p)[2 * TREND_INDICATORS.index("total")]
     chart = next(s.chart for s in slide.shapes if s.has_chart)
     expected = trend_chart(session, done_run.id, "benchmark", DEPT, "total")
+    # 橫軸只寫校名，系所名寫在標題
     assert list(chart.plots[0].categories) == [s.label for s in expected.series]
     for i, year in enumerate(expected.years):
         assert list(chart.plots[0].series[i].values) == [float(s.values[year]) for s in expected.series]
+
+
+async def test_college_bar_keeps_dept_names(session, done_run, tmp_path):
+    p = build(session, done_run, tmp_path)
+    slide = trend_slides(p)[2 * TREND_INDICATORS.index("total") + 1]
+    chart = next(s.chart for s in slide.shapes if s.has_chart)
+    expected = trend_chart(session, done_run.id, "college", "管理學院", "total")
+    drawn = [s.label for s in expected.series if any(v is not None for v in s.values.values())]
+    assert list(chart.plots[0].categories) == drawn        # 院內比較只寫系所名
 
 
 async def test_fwci_has_overall_line_with_labels(session, done_run, tmp_path):
