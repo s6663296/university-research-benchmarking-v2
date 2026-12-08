@@ -3,6 +3,7 @@
 <div class="deck-slide" style="background:{{ slide.background }}" aria-label="第 {{ number }} 頁" role="img">
   {% for el in slide.items %}
   {% if el.kind == "box" %}<div class="ds-box" style="{{ el.style }}"></div>
+  {% elif el.kind == "image" %}<img class="ds-image" style="{{ el.style }};position:absolute;object-fit:contain;border:1px solid #d9d9d9" src="{{ el.src }}" alt="">
   {% elif el.kind == "text" %}<div class="ds-text" style="{{ el.style }}">{{ paras(el.paras) }}</div>
   {% elif el.kind == "table" %}<table class="ds-table" style="{{ el.style }}">
     <colgroup>{% for w in el.cols %}<col style="width:{{ w }}">{% endfor %}</colgroup>

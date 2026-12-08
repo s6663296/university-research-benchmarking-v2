@@ -10,6 +10,7 @@
 各區塊由上而下排列、互不重疊（測試會檢查）。
 """
 
+import io
 import json
 import math
 import re
@@ -34,6 +35,7 @@ from pptx.util import Emu, Pt
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.ai import chart_images
 from app.db.models import Anomaly, Run
 from app.db.settings_store import get_setting
 from app.funding.service import count_text, funding_table, funding_warnings, money
@@ -474,6 +476,8 @@ FRAME_WIDTH_PT = 2
 CHART_BORDER = "BFBFBF"                  # 整張圖外圍的細灰框：圖跟投影片背景分得開（同 Excel 圖表預設的外框）
 CHART_BORDER_EMU = 9525                  # 0.75pt
 BAR_GAP_WIDTH = 219                      # 柱組間距，同過往簡報
+CHART_IMAGE_TOP = 120000                 # AI 圖表分析圖片頁：圖片上緣
+CHART_IMAGE_BOTTOM = FOOTER_RULE_Y - 80000   # 圖片下緣（頁尾細線上方）
 
 
 def _el(tag: str, **attrs):
@@ -980,6 +984,8 @@ class ReportBuilder(DeckBuilder):
         self.numbers = dict(zip(chapters, ("I", "II", "III", "IV", "V")))
         self.text = ReportText(get_setting(session, "report_text"),
                                report_values(session, self.run, ncu_dept, self.college, self.funding))
+        # 網頁 AI 總結分頁按過「把圖表放進簡報」的圖片（瀏覽器轉好的 PNG）
+        self.chart_images = [(r.title, r.png) for r in chart_images.images(session, run_id, ncu_dept)]
 
     # ---- 共用 ----
     def _page(self, key: str, chapter: str, suffix: str = "", page_type: str = "indicator", part: int = 0):
@@ -1053,7 +1059,7 @@ class ReportBuilder(DeckBuilder):
         sections = [f"{self.numbers[c]}. {self.text.field(c, 'name')}" for c in chapters]
         if self.trends:
             sections.append(f"{self.numbers['trend']}. {TREND_CHAPTER}")
-        if self.ai_text:
+        if self.ai_text or self.chart_images:
             sections.append(f"{self.numbers['ai']}. 總結與建議")
         # (文字, 是否為章, 前距)：本系所各指標那一節列出各指標（趨勢、AI 章在其後）
         lines = []
@@ -1270,6 +1276,20 @@ class ReportBuilder(DeckBuilder):
         kicker = f"{self.numbers['ai']}. 總結與建議"
         self.ai_pages(f"{self.ncu_dept}總結與建議", kicker, kicker, "本系所變化", self.ai_text)
 
+    def chart_image_pages(self):
+        """AI 圖表分析的圖片（本身已含頁首標題與 AI 註記）：一頁一張，置中放在頁尾細線上方，維持 16:9。
+        不屬於任何可編輯的版面（page_refs 為 None），版面編輯器不列出。"""
+        for title, png in self.chart_images:
+            slide = self.prs.slides.add_slide(self.layouts["空白"])
+            self.page_refs.append(None)
+            h = CHART_IMAGE_BOTTOM - CHART_IMAGE_TOP
+            w = h * 16 // 9
+            pic = slide.shapes.add_picture(io.BytesIO(png), Emu((SLIDE_W - w) // 2), Emu(CHART_IMAGE_TOP), Emu(w),
+                                           Emu(h))
+            pic.name = f"AI 圖表分析：{title}"
+            pic.line.color.rgb = RGBColor(0xD9, 0xD9, 0xD9)
+            pic.line.width = Emu(9525)
+
     def compose(self) -> Deck:
         self.cover()
         self.toc()
@@ -1290,6 +1310,7 @@ class ReportBuilder(DeckBuilder):
                     self.trend_page(indicator_id)
         if self.ai_text:
             self.ai_page()
+        self.chart_image_pages()
         self._footer(f"{NCU_SHEET} {self.college} {self.ncu_dept}｜{self.period} 論文表現分析")
         return self.prs
 

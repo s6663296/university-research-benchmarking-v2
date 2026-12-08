@@ -5,11 +5,11 @@ from collections.abc import Callable
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai import charts as ai_charts, service
+from app.ai import chart_images, charts as ai_charts, service
 from app.reports.emphasis import emphasis, strip_bullet
 from app.ai.baseline import baseline_choices, baseline_for, basis_differences
 from app.db.models import AiChartNote, AiSummary, Run
@@ -92,7 +92,8 @@ def charts_context(session: Session, run: Run, dept: str) -> dict:
     notes = ai_charts.notes_of(row)
     # 逐年趨勢的折線圖與長條圖都畫好，由頁面上的切換決定顯示哪一種（不必重新載入）
     return dict(row=row, notes=notes, slides=chart_slides(data, notes, tuple(CHART_STYLES)), styles=CHART_STYLES, stale=not ai_charts.is_fresh(session, row, data),
-                label=ai_charts.label, has_period=data.table is not None)
+                label=ai_charts.label, has_period=data.table is not None,
+                deck=chart_images.status(session, row, run.id, dept), style_labels=CHART_STYLES)
 
 
 def ai_progress_context(request: Request, run: Run) -> dict:
@@ -184,6 +185,35 @@ async def save_charts(request: Request, run_id: int, note_id: int, session: Sess
             if f"period_{field}" in form:
                 notes["period"][field] = _lines(str(form[f"period_{field}"]))
     ai_charts.save_edit(session, note_id, notes)
+    return _back(run_id, "dept", row.key, "charts")
+
+
+def _chart_note(session: Session, run_id: int, note_id: int) -> AiChartNote:
+    _done_run(session, run_id)
+    row = session.get(AiChartNote, note_id)
+    if row is None or row.run_id != run_id:
+        raise HTTPException(404, "找不到這筆圖表分析")
+    return row
+
+
+@router.post("/runs/{run_id}/ai/charts/{note_id}/deck-images")
+async def put_chart_images(request: Request, run_id: int, note_id: int, session: Session = Depends(get_session)):
+    """「放入簡報」：瀏覽器把目前畫法的各頁圖片轉成 PNG 送來（JSON：style、images=[{title, png}]），整組取代。"""
+    row = _chart_note(session, run_id, note_id)
+    try:
+        body = await request.json()
+        items = [(str(i.get("title", "")), chart_images.decode(str(i["png"]))) for i in body.get("images") or []]
+        chart_images.save(session, row, str(body.get("style", "")), items)
+    except (chart_images.ImageError, KeyError, TypeError, AttributeError, ValueError) as e:
+        msg = str(e) if isinstance(e, chart_images.ImageError) else "上傳的資料格式不正確"
+        return JSONResponse({"ok": False, "error": msg}, status_code=400)
+    return JSONResponse({"ok": True, "count": len(items)})
+
+
+@router.post("/runs/{run_id}/ai/charts/{note_id}/deck-images/remove")
+def remove_chart_images(run_id: int, note_id: int, session: Session = Depends(get_session)):
+    row = _chart_note(session, run_id, note_id)
+    chart_images.remove(session, run_id, row.key)
     return _back(run_id, "dept", row.key, "charts")
 
 

@@ -428,7 +428,7 @@ def test_generate_charts_shows_images_with_png_download(client, run_id):
         assert s.scalars(select(AiSummary)).first() is None
 
 
-def test_charts_are_not_in_dept_pptx(client, run_id):
+def test_charts_not_in_dept_pptx_until_put(client, run_id):
     generate(client, run_id)
     generate_charts(client, run_id)
     texts = slide_texts(client.get(f"/runs/{run_id}/pptx/{DEPT}").content)
@@ -469,3 +469,115 @@ def test_generate_all_charts(client, run_id):
     assert client.post(f"/runs/{run_id}/ai/charts/generate", follow_redirects=False).status_code == 303
     state = wait_job(client, run_id)
     assert state.total >= 1 and not state.errors
+
+
+# ---- 把圖表放進簡報（瀏覽器轉 PNG 上傳） ----
+
+def tiny_png(color=(255, 0, 0)) -> str:
+    """測試用的 16:9 小 PNG（base64 data URL）。"""
+    import base64
+    import struct
+    import zlib
+    w, h = 16, 9
+    raw = b"".join(b"\x00" + bytes(color) * w for _ in range(h))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return "data:image/png;base64," + base64.b64encode(png).decode()
+
+
+def put_images(client, run_id, row, n=2, style="line"):
+    return client.post(f"/runs/{run_id}/ai/charts/{row.id}/deck-images",
+                       json={"style": style, "images": [{"title": f"圖{i}", "png": tiny_png()} for i in range(n)]})
+
+
+def test_chart_page_offers_put_into_deck(client, run_id):
+    generate_charts(client, run_id)
+    section = client.get(charts_url(run_id)).text.split('id="ai-charts"')[1]
+    assert "把圖表放進簡報" in section and "data-deck-upload=" in section and "系所簡報目前不含這些圖表" in section
+
+
+def test_put_images_then_dept_pptx_has_picture_pages(client, run_id):
+    generate(client, run_id)
+    generate_charts(client, run_id)
+    row = chart_row(client)
+    r = put_images(client, run_id, row, n=3)
+    assert r.status_code == 200 and r.json() == {"ok": True, "count": 3}
+    section = client.get(charts_url(run_id)).text.split('id="ai-charts"')[1]
+    assert "已放進系所簡報：3 張（逐年趨勢為折線圖" in section and "重新把圖表放進簡報" in section and "從簡報移除" in section
+    prs = Presentation(io.BytesIO(client.get(f"/runs/{run_id}/pptx/{DEPT}").content))
+    slides = list(prs.slides)
+    pics = [i for i, s in enumerate(slides) if any(sh.shape_type == 13 for sh in s.shapes)]
+    assert len(pics) == 3 and pics == list(range(len(slides) - 3, len(slides)))   # 插在最後（總結與建議之後）
+    texts = slide_texts(client.get(f"/runs/{run_id}/pptx/{DEPT}").content)
+    assert any("總結與建議" in t for t in texts)
+    pic = next(sh for sh in slides[pics[0]].shapes if sh.shape_type == 13)
+    assert abs(pic.width / pic.height - 16 / 9) < 0.01 and pic.top + pic.height < 6420000   # 16:9，在頁尾細線上方
+
+
+def test_put_again_replaces_and_remove_clears(client, run_id):
+    generate_charts(client, run_id)
+    row = chart_row(client)
+    put_images(client, run_id, row, n=3)
+    put_images(client, run_id, row, n=1, style="bar")
+    assert "已放進系所簡報：1 張（逐年趨勢為長條圖" in client.get(charts_url(run_id)).text
+    texts = slide_texts(client.get(f"/runs/{run_id}/pptx/{DEPT}").content)
+    assert any("總結與建議" in t for t in texts)          # 只有圖片、沒有 AI 總結時目錄也列出這一章
+    r = client.post(f"/runs/{run_id}/ai/charts/{row.id}/deck-images/remove", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("&view=charts")
+    prs = Presentation(io.BytesIO(client.get(f"/runs/{run_id}/pptx/{DEPT}").content))
+    assert not any(sh.shape_type == 13 for s in prs.slides for sh in s.shapes)
+
+
+def test_editing_notes_after_putting_marks_images_stale(client, run_id):
+    generate_charts(client, run_id)
+    row = chart_row(client)
+    put_images(client, run_id, row)
+    assert "請重新放進簡報" not in client.get(charts_url(run_id)).text
+    client.post(f"/runs/{run_id}/ai/charts/{row.id}", data={"notes_total": "改過的說明"})
+    assert "請重新放進簡報" in client.get(charts_url(run_id)).text
+
+
+@pytest.mark.parametrize("body", [
+    {"style": "line", "images": [{"title": "x", "png": "data:image/png;base64,bm90IGEgcG5n"}]},   # 不是 PNG
+    {"style": "line", "images": [{"title": "x", "png": "%%%"}]},
+    {"style": "pie", "images": [{"title": "x", "png": None}]},
+    {"style": "line", "images": []},
+    {"style": "line"},
+])
+def test_bad_uploads_rejected(client, run_id, body):
+    generate_charts(client, run_id)
+    row = chart_row(client)
+    if body.get("images") and body["images"][0]["png"] is None:
+        body["images"][0]["png"] = tiny_png()
+    r = client.post(f"/runs/{run_id}/ai/charts/{row.id}/deck-images", json=body)
+    assert r.status_code == 400 and r.json()["ok"] is False and r.json()["error"]
+    with client.app.state.session_factory() as s:
+        from app.db.models import AiChartImage
+        assert s.scalars(select(AiChartImage)).first() is None
+
+
+def test_put_images_unknown_note_404(client, run_id):
+    assert client.post(f"/runs/{run_id}/ai/charts/999/deck-images", json={}).status_code == 404
+
+
+def test_deleting_run_removes_images(client, run_id):
+    generate_charts(client, run_id)
+    put_images(client, run_id, chart_row(client))
+    client.post(f"/runs/{run_id}/delete")
+    with client.app.state.session_factory() as s:
+        from app.db.models import AiChartImage
+        assert s.scalars(select(AiChartImage)).first() is None
+
+
+def test_preview_shows_picture_pages(client, run_id):
+    from app.reports.pptx_report import ReportBuilder
+    from app.reports.slide_preview import deck_preview
+    generate_charts(client, run_id)
+    put_images(client, run_id, chart_row(client), n=1)
+    with client.app.state.session_factory() as s:
+        prs = ReportBuilder(s, run_id, DEPT).compose()
+    last = deck_preview(prs)[-1]
+    assert any(i["kind"] == "image" and i["src"].startswith("data:image/png;base64,") for i in last.items)

@@ -563,3 +563,10 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .manual-head h1 { margin: 0; }
 .back-link + .manual-head { padding-left: 2rem; }
 .manual-pdf { display: block; width: 100%; height: calc(100vh - 13rem); min-height: 480px; border: 1px solid var(--line); border-radius: 6px; }
+
+/* AI 圖表分析：放進系所簡報 */
+.ai-deck { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .6rem .9rem; margin: .6rem 0;
+  border: 1px solid var(--line); border-left: 4px solid var(--ok); background: var(--panel); }
+.ai-deck.stale { border-left-color: var(--warn); }
+.ai-deck .warn { color: var(--warn); font-weight: 600; }
+.ai-deck form { margin: 0; }

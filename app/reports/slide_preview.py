@@ -4,12 +4,13 @@
 預覽框寬度改變時版面與字級一起縮放；字的換行由瀏覽器決定，可能和 PowerPoint 略有差異。
 """
 
+import base64
 import math
 from dataclasses import dataclass, field
 
 from pptx.chart.plot import BarPlot
 from pptx.enum.dml import MSO_FILL
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.presentation import Presentation as Deck
@@ -313,7 +314,10 @@ def deck_preview(prs: Deck, only: int | None = None) -> list[Slide]:
             background = _fill(slide.background.fill) or background
         page = Slide(background)
         for shape in slide.shapes:
-            if shape.has_chart:
+            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:      # AI 圖表分析的圖片頁
+                src = f"data:{shape.image.content_type};base64,{base64.b64encode(shape.image.blob).decode()}"
+                page.items.append(dict(kind="image", style=u.box(shape), src=src))
+            elif shape.has_chart:
                 page.items.append(_chart(u, shape))
             elif shape.has_table:
                 page.items.append(_table(u, shape))

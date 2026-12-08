@@ -6,9 +6,9 @@ from pathlib import Path
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from app.db.models import AiChartNote, AiSummary, Anomaly, Export, Result, Run, RunPublication, RunUnit
+from app.db.models import AiChartImage, AiChartNote, AiSummary, Anomaly, Export, Result, Run, RunPublication, RunUnit
 
-CHILDREN = (Result, Anomaly, RunPublication, RunUnit, Export, AiSummary, AiChartNote)
+CHILDREN = (Result, Anomaly, RunPublication, RunUnit, Export, AiSummary, AiChartNote, AiChartImage)
 
 
 def renumber_runs(session: Session, data_dir: Path) -> dict[int, int]:

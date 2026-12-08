@@ -184,6 +184,21 @@ class AiChartNote(Base):
     updated_at: Mapped[datetime]
 
 
+class AiChartImage(Base):
+    """放進系所簡報的 AI 圖表分析圖片：在網頁按「放入簡報」時由瀏覽器把畫好的 SVG 轉成 PNG 上傳（伺服器不另裝轉圖套件）。
+    每個系所一組，依 position 排序；note_updated_at 記錄當時圖表說明的版本，之後說明被修改或重新產生就提示重新放入。"""
+    __tablename__ = "ai_chart_images"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), index=True)
+    key: Mapped[str] = mapped_column(String)                      # 系所名
+    position: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String)
+    style: Mapped[str] = mapped_column(String)                    # 放入時逐年趨勢圖的畫法 line／bar
+    png: Mapped[bytes] = mapped_column(LargeBinary)
+    note_updated_at: Mapped[datetime]
+    created_at: Mapped[datetime]
+
+
 class RunUnit(Base):
     __tablename__ = "run_units"
     id: Mapped[int] = mapped_column(primary_key=True)
