@@ -601,6 +601,33 @@ def _bar_layout(box: Box, groups: int, clipped: bool) -> tuple[Box, tuple[float,
     return frame, ((left + pad) / width, py, plot / width, ph)
 
 
+MAX_LABEL_LINES = 3                      # 橫軸標籤最多折成幾行（系所全名較長時）
+
+
+def _label_lines(groups: list[BarGroup], box: Box, area, font_pt: float) -> int:
+    """橫軸標籤水平排、放不下就折行（不旋轉、不截斷），估算最長的標籤要幾行。中文字寬約等於字級。"""
+    band_pt = box.w * area[2] / max(len(groups), 1) / PT
+    per_line = max(int(band_pt * 0.9 / font_pt), 2)
+    longest = max((len(g.label) for g in groups), default=0)
+    return min(max(math.ceil(longest / per_line), 1), MAX_LABEL_LINES)
+
+
+def _label_room(groups: list[BarGroup], box: Box, area, font_pt: float):
+    """標籤要折行時，繪圖區往上縮，多出來的行才不會壓到下方圖例。"""
+    extra = (_label_lines(groups, box, area, font_pt) - 1) * font_pt * 1.25 * PT
+    px, py, pw, ph = area
+    return px, py, pw, ph - extra / box.h
+
+
+def _horizontal_labels(axis) -> None:
+    """橫軸標籤固定水平（rot=0）：PowerPoint 放不下時會改成斜排並截成「材料科學…」，固定水平後改為折行。"""
+    tx = axis._element.find(qn("c:txPr"))
+    body = tx.find(qn("a:bodyPr")) if tx is not None else None
+    if body is not None:
+        body.set("rot", "0")
+        body.set("vert", "horz")
+
+
 def _bar_chart(slide, years: list[int], groups: list[BarGroup], box: Box, number_format: str,
                with_overall: bool, font_pt: float = 11, name: str = ""):
     """橫軸為各單位，每年一根柱；with_overall 時加 Overall 折線。回傳 (chart, 數值軸最大值, 繪圖區位置, 圖框)。
@@ -611,6 +638,7 @@ def _bar_chart(slide, years: list[int], groups: list[BarGroup], box: Box, number
     lines = [g.overall for g in groups if with_overall and g.overall is not None]
     top, step = bar_axis(bars, lines, decimals, with_overall)
     box, area = _bar_layout(box, len(groups), any(v > top for v in bars))
+    area = _label_room(groups, box, area, font_pt)
     data = CategoryChartData(number_format=number_format)
     data.categories = [g.label for g in groups]
     for i, y in enumerate(years):
@@ -647,6 +675,8 @@ def _bar_chart(slide, years: list[int], groups: list[BarGroup], box: Box, number
     category_axis = c.category_axis
     category_axis.format.line.color.rgb = RGBColor(0xD9, 0xD9, 0xD9)
     category_axis.has_major_gridlines = False
+    category_axis.tick_labels.font.size = Pt(font_pt)
+    _horizontal_labels(category_axis)
     if with_overall:
         _overall_line(c, number_format, font_pt * 1.25)
     _manual_plot_area(c, *area)
@@ -706,7 +736,8 @@ def _own_frame(slide, groups: list[BarGroup], box: Box, top: float, with_overall
     clipped = any(v is not None and v > top for v in groups[index].values)
     room = font_pt * PT * (2.6 if with_overall or clipped else 0.8)   # Overall 或截斷柱的數值標籤在上方
     y = max(int(peak - room), box.y)
-    bottom = box.y + box.h * (py + ph) + font_pt * PT * 2.2     # 包住橫軸標籤
+    lines = _label_lines(groups, box, area, font_pt)
+    bottom = box.y + box.h * (py + ph) + font_pt * PT * (1.25 * lines + 0.95)   # 包住橫軸標籤（含折行）
     shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Emu(int(left)), Emu(y), Emu(int(band * 0.92)),
                                    Emu(int(bottom - y)))
     shape.adjustments[0] = FRAME_RADIUS

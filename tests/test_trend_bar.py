@@ -286,3 +286,30 @@ def test_web_bar_svg_single_unit():
     assert 'stroke="#ff0000"' not in svg
     widths = [float(w) for w in __import__("re").findall(r'<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height', svg)]
     assert widths and max(widths) < 30
+
+
+def test_axis_leaves_room_when_bars_hit_top():
+    assert _nice_axis(1, 0) == (2, 1)                 # 篇數全是 1：不要讓柱子頂到上緣
+    assert _nice_axis(50, 0) == (55, 5)
+    assert _nice_axis(0, 0) == (1, 1)                 # 沒有資料不加
+    assert _nice_axis(1.87, 2) == (2.0, 0.2)          # 有空間時不加
+
+
+def test_long_labels_stay_horizontal_and_wrap():
+    """工學院系所名很長：標籤固定水平（不斜排、不截成「材料科學…」），繪圖區往上縮給折行，紅框包住兩行標籤。"""
+    from app.reports.pptx_report import _label_lines
+    box = DEFAULT_LAYOUT["trend_bar"]["chart"]
+    names = ["材料科學與工程學系", "化學工程與材料工程學系", "土木工程學系", "機械工程學系", "環境工程研究所",
+             "能源工程研究所", "光機電工程研究所", "營建管理研究所", "太空科學與工程學系"]
+    groups = [BarGroup(n, i == 1, [1, 0, 1, 1, 0], None) for i, n in enumerate(names)]
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    chart, top, area, frame_box = _bar_chart(slide, [2021, 2022, 2023, 2024, 2025], groups, box, "0", False)
+    body = chart.category_axis._element.find(qn("c:txPr")).find(qn("a:bodyPr"))
+    assert body.get("rot") == "0"
+    lines = _label_lines(groups, frame_box, area, 11)
+    assert lines >= 2 and area[3] < BAR_PLOT[3]
+    assert top == 2
+    frame = _own_frame(slide, groups, frame_box, top, False, 11, area=area)
+    plot_bottom = frame_box.y + frame_box.h * (area[1] + area[3])
+    assert frame.top + frame.height >= plot_bottom + 11 * 12700 * 1.25 * lines

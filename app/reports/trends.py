@@ -63,13 +63,17 @@ def bar_span(groups: int) -> tuple[float, float]:
 
 def nice_axis(hi: float, decimals: int) -> tuple[float, float]:
     """數值軸最大值與間距：約十格以內、間距取 1/2/5 × 10^n，且不小於刻度能顯示的最小單位。"""
+    touching = hi > 0                                    # 有資料：最高的柱子剛好落在刻度上時要多留一格
     hi = max(hi, 10 ** -decimals)
     raw = max(hi / 10, 10 ** -decimals)
     mag = 10 ** math.floor(math.log10(raw))
     step = next(m * mag for m in (1, 2, 5, 10) if m * mag >= raw - 1e-12)
     if decimals == 0:
         step = max(round(step), 1)
-    return round(math.ceil(hi / step - 1e-9) * step, decimals + 3), step
+    top = math.ceil(hi / step - 1e-9) * step
+    if touching and top - hi < 1e-9:                    # 柱子剛好頂到上緣（例如篇數全是 1）：多留一格
+        top += step
+    return round(top, decimals + 3), step
 
 
 def bar_axis(bars: list[float], lines: list[float], decimals: int, clip: bool) -> tuple[float, float]:

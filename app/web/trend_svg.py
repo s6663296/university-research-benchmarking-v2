@@ -140,7 +140,14 @@ def bar_svg(chart: TrendChart, overall: dict[int, Decimal | None] | None = None)
                              f'class="clip-label" fill="{YEAR_COLORS[k % len(YEAR_COLORS)]}">'
                              f'{fmt_trend(Decimal(v), ind)}</text>')
         weight = ' style="font-weight:700;fill:#c00000"' if s.is_ncu else ""
-        parts.append(f'<text x="{cx(i):.1f}" y="{bottom + 18}" text-anchor="middle"{weight}>{escape(s.label)}</text>')
+        per_line = max(int(band * 0.92 / 13), 2)           # 放不下就折行（最多兩行，第二行太長用 …）
+        rows = [s.label[:per_line], s.label[per_line:]] if len(s.label) > per_line else [s.label]
+        if len(rows) > 1 and len(rows[1]) > per_line:
+            rows[1] = rows[1][:per_line - 1] + "…"
+        spans = "".join(f'<tspan x="{cx(i):.1f}" dy="{0 if k == 0 else 15}">{escape(r)}</tspan>'
+                        for k, r in enumerate(rows))
+        parts.append(f'<text x="{cx(i):.1f}" y="{bottom + 18}" text-anchor="middle"{weight}>'
+                     f'<title>{escape(s.label)}</title>{spans}</text>')
     points = [(cx(i), y(float(v)), v) for i, s in enumerate(series) if (v := overall.get(s.unit_id)) is not None]
     if points:
         pts = " ".join(f"{px:.1f},{py:.1f}" for px, py, _ in points)
