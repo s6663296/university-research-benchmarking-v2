@@ -41,7 +41,7 @@ async def test_bar_pages_one_chart_per_comparison(session, done_run, tmp_path):
     slides = trend_slides(p)
     assert len(slides) == 2 * len(TREND_INDICATORS)     # 對標學校、院內系所各一頁
     first = texts_on(slides[0])
-    assert "III. 資訊管理學系逐年趨勢" in first and "資訊管理學系對標學校2021-2025 論文總篇數" in first
+    assert "III. 資訊管理學系逐年趨勢" in first and "對標學校資訊管理學系2021-2025 論文總篇數" in first
     assert "管理學院內系所2021-2025 論文總篇數" in texts_on(slides[1])
     for slide in slides:
         charts = [s.chart for s in slide.shapes if s.has_chart]

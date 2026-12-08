@@ -1188,7 +1188,7 @@ class ReportBuilder(DeckBuilder):
         mean = ind.aggregate == "mean"
         number_format = "0.00" if mean else "0"
         # 對標比較的橫軸只寫校名（字太多會擠），標題寫出系所名，依所選系所自動帶入
-        for comparison, key, prefix in (("benchmark", self.ncu_dept, f"{self.ncu_dept}對標學校"),
+        for comparison, key, prefix in (("benchmark", self.ncu_dept, f"對標學校{self.ncu_dept}"),
                                         ("college", self.college, f"{self.college}內系所")):
             chart = trend_chart(self.session, self.run_id, comparison, key, indicator_id, self.explainer,
                                 own_unit_id=self.unit_id)
