@@ -253,11 +253,12 @@ a{color:inherit}
     <thead><tr><th>選項</th><th>意思</th><th>怎麼設定</th></tr></thead>
     <tbody>
       <tr><td data-l="選項">對標學校比較</td><td data-l="意思">中大系所跟他校對應系所比較</td><td data-l="怎麼設定">在學校表格勾選每個系所要比較的學校。點欄標題會套用到全部系所，點列標題會勾選或取消該系所的全部學校</td></tr>
-      <tr><td data-l="選項">院內比較</td><td data-l="意思">同一學院內各系所互相比較</td><td data-l="怎麼設定">勾選要納入的系所；<span class="ui">全選</span> 或 <span class="ui">只留本次系所</span></td></tr>
+      <tr><td data-l="選項">院內比較</td><td data-l="意思">同一學院內各系所互相比較</td><td data-l="怎麼設定">勾選要納入的系所；<span class="ui">全選</span> 或 <span class="ui">只留本次系所</span>。<strong>本次要分析的系所一定會納入，會自動勾選並鎖住、不能取消</strong>（不然排名算不出來），兩個按鈕也只改沒鎖住的系所</td></tr>
       <tr><td data-l="選項">自訂比較</td><td data-l="意思">自己挑任意單位放在一起比較</td><td data-l="怎麼設定">勾選要放進來的單位，上方可以輸入學校或系所名稱搜尋。<strong>自訂比較只出現在網頁和 Excel，不會放進簡報</strong>（標示「不含簡報」）</td></tr>
     </tbody>
   </table></div>
   <p>表格上方會顯示目前「已選」幾個系所。設定好按 <span class="ui">開始分析</span>，系統會帶你回首頁看進度。</p>
+  <div class="note"><p><strong>院內比較的系所全部被鎖住、不能取消？</strong>代表上方「學院與系所」把該學院的系所全勾了。想讓院內比較只比部分系所，上方只勾要分析的系所，下方其他系所就能自由勾選。</p></div>
   <div class="note"><p>對標學校表格裡，顯示「—」沒有勾選框的格子，表示對標學校資料表上該校沒有對應的系所（填了 <code>x</code> 或留空）。要加進來，請先修改對標學校資料表重新上傳。</p></div>
   <div class="note"><p>每次分析都要重新選一次設定，系統不會自動沿用上一次，避免用錯舊設定。</p></div>
 </section>
@@ -641,6 +642,7 @@ a{color:inherit}
   <div class="qa"><h3>想讓簡報的逐年趨勢跟研發處以前的簡報長得一樣</h3><p>到結果頁的 <span class="ui">逐年趨勢</span> 分頁，「圖表樣式」選 <span class="ui">直條圖（研發處過往簡報樣式）</span>，再按 <span class="ui">放入系所簡報</span>。</p></div>
   <div class="qa"><h3>AI 總結寫得太長或語氣不對</h3><p>在總結下方的「輸入微調要求」用一句話說要怎麼改，按 <span class="ui">微調</span>，見「<a href="#ai">AI 總結與圖表分析</a>」。</p></div>
   <div class="qa"><h3>放進簡報的圖表分析是舊的</h3><p>放入後又改了圖表說明或重新產生，要再按一次 <span class="ui">重新把圖表放進簡報</span>，簡報才會換成新圖。</p></div>
+  <div class="qa"><h3>分析設定的院內比較，系所勾選框是灰的不能改</h3><p>本次要分析的系所一定會納入院內比較，所以會被鎖住。上方「學院與系所」勾了整個學院時，院內比較的系所就會全部鎖住。只想比部分系所的話，上方只勾要分析的系所，其他系所就能在院內比較自由勾選。</p></div>
   <div class="qa"><h3>換了一台電腦，資料怎麼搬</h3><p>把舊電腦的 <code>%LOCALAPPDATA%\ResearchBenchmarking</code> 整個資料夾複製到新電腦的同一個位置，再安裝系統即可。</p></div>
 </section>
 </main>
