@@ -23,7 +23,7 @@ from app.db.models import Run, RunUnit, Unit
 from app.mapping.parser import is_ncu
 from app.mapping.service import units_of
 from app.reports.exports import export_path
-from app.reports.provenance import teacher_text
+from app.reports.provenance import teacher_detail_text, teacher_text
 from app.runs.scope import RunConfig, build_groups
 
 DEFAULT_LETTER = Path(__file__).resolve().parents[2] / "templates" / "letter_template.docx"
@@ -277,6 +277,12 @@ def teacher_workbook(session: Session, ctx: DeptContext, out_path: Path) -> Path
     for uid in ctx.group_ids:
         u, ru = session.get(Unit, uid), run_units.get(uid)
         label = f"{u.school}（本系所）" if is_ncu(u.school) else u.school
+        details = ru.publication_teacher_details if ru else []
+        if details:
+            rows.extend([label, u.dept_zh or u.ncu_dept, d["academic_year"],
+                         d["count"] if d["count"] is not None else "查無資料", teacher_detail_text(d), "", ""]
+                        for d in details)
+            continue
         count = ru.teacher_count if ru and ru.teacher_count is not None else "查無資料"
         rows.append([label, u.dept_zh or u.ncu_dept, ctx.cfg.academic_year, count,
                      teacher_text(ru) if ru else "", "", ""])

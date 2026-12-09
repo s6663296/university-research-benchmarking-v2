@@ -33,7 +33,7 @@ from app.reports.trends import CITATION_BASED, RECENT_NOTE, TREND_INDICATORS, fm
 from app.runs.anomaly import KIND_HINTS, KIND_LABELS, resolve_anomaly
 from app.runs.executor import FETCHING
 from app.runs.scope import COMPARISON_LABELS, RunConfig, default_period
-from app.runs.service import create_run, mapping_schools
+from app.runs.service import create_run, mapping_schools, validate_run_period
 from app.teachers.moe import import_years, latest_import
 from app.web.deps import get_session, render
 from app.web.live import watch_url
@@ -52,6 +52,12 @@ def _int(value, default: int) -> int:
         return int(str(value).strip())
     except (TypeError, ValueError):
         return default
+
+
+def _latest_teacher_year(session: Session) -> int:
+    imp = latest_import(session)
+    years = import_years(imp) if imp else []
+    return years[-1] if years else 0
 
 
 def config_from_form(form, units: list[Unit], session: Session) -> RunConfig:
@@ -87,16 +93,12 @@ def config_from_form(form, units: list[Unit], session: Session) -> RunConfig:
         schools=schools,
         dept_schools=dept_schools, college_depts=college_depts,
         custom_unit_ids=tuple(_int(i, 0) for i in form.getlist("custom_unit_ids")),
-        academic_year=_int(form.get("academic_year"), 0),
+        # 師均改用教師人年後不再讓使用者選單一學年度；保留最新學年度供舊欄位與期間比較使用
+        academic_year=_int(form.get("academic_year"), _latest_teacher_year(session)),
         teacher_column=get_setting(session, "teacher_column"),
         force_refresh=bool(form.get("force_refresh")),
+        allow_missing_teacher_years=form.get("allow_missing_teacher_years") == "1",
     )
-
-
-def _missing_imports(session: Session) -> list[str]:
-    """對標學校與教師數是分析必要資料；計畫經費可不匯入，報告就略過經費頁。"""
-    return [label for label, imported in (("對標學校資料表", latest_version(session)),
-                                          ("教師人數統計表", latest_import(session))) if not imported]
 
 
 def _form_page(request: Request, session: Session, cfg: RunConfig | None = None, error: str | None = None,
@@ -124,7 +126,7 @@ def _form_page(request: Request, session: Session, cfg: RunConfig | None = None,
     return render(request, "run_new.html", status_code=status_code, cfg=cfg, colleges=colleges, schools=schools,
                   units=units, unit_groups=unit_groups, counterparts=counterparts, years=years, labels=COMPARISON_LABELS, error=error,
                   year_min=date.today().year - 10, year_max=date.today().year - 1,  # SciVal 只提供近 10 年、到去年為止
-                  ready=not _missing_imports(session))
+                  ready=version is not None)
 
 
 @router.get("/runs/new")
@@ -160,8 +162,12 @@ def _classifier(request: Request, session: Session) -> affiliation.Classifier | 
 
 async def _launch(request: Request, session: Session, cfg: RunConfig):
     """確認 API 可用後建立分析並在背景執行，成功就回首頁看儀表板；失敗則回分析設定頁顯示原因。"""
-    if missing := _missing_imports(session):
-        return _form_page(request, session, cfg, f"尚未匯入：{'、'.join(missing)}", 400)
+    if latest_version(session) is None:
+        return _form_page(request, session, cfg, "尚未匯入：對標學校資料表", 400)
+    try:
+        validate_run_period(cfg, latest_import(session))
+    except ValueError as e:
+        return _form_page(request, session, cfg, str(e), 400)
     settings = request.app.state.settings
     if not settings.elsevier_api_key:
         return _form_page(request, session, cfg, "尚未設定 API Key，請到「設定」頁填寫", 400)
@@ -373,7 +379,10 @@ def evidence(request: Request, run_id: int, unit: int = 0, cmp: str = "", ind: s
         ctx.update(papers=papers, field=field, hit=field not in (None, "fwci", "citations"))
     elif ctx["kind"] == "teachers":
         ru = explainer.run_units[unit]
-        ctx.update(detail=json.loads(ru.teacher_detail_json) if ru.teacher_detail_json else None, ru=ru)
+        details = ru.publication_teacher_details
+        if not details and ru.teacher_detail_json:
+            details = [json.loads(ru.teacher_detail_json)]
+        ctx.update(details=details)
     elif ctx["kind"] == "group":
         ctx.update(group=explainer.group_rows(unit, cmp, ind))
     return render(request, "_evidence_drawer.html", fmt=fmt, **ctx)

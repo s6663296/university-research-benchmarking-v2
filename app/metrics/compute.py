@@ -20,7 +20,7 @@ class UnitValues:
 
 
 def compute_unit(pubs: list[PubMetrics], teachers: int | None) -> UnitValues:
-    """篇數類：raw = A（期間總篇數）、value = A ÷ 單年教師數（不除以年數）；查無論文時 value 全為 None。"""
+    """篇數類以期間總篇數除以該分析保存的師資分母；查無論文時 value 全為 None。"""
     raw, value = {}, {}
     n = len(pubs)
     for ind in INDICATORS:

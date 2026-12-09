@@ -72,7 +72,7 @@ def recompute(session: Session, run_id: int, refetched: frozenset[int] | set[int
     values = {}
     for unit_id, ru in run_units.items():
         pubs = unit_pubs(session, run_id, unit_id) if ru.status == "done" else []
-        values[unit_id] = compute_unit(pubs, ru.teacher_count) if ru.status == "done" else None
+        values[unit_id] = compute_unit(pubs, ru.publication_teacher_total) if ru.status == "done" else None
 
     session.execute(delete(Result).where(Result.run_id == run_id))
     for group in build_groups(units_of(session, run.mapping_version_id), cfg):

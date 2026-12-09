@@ -16,7 +16,7 @@ def test_every_number_cell_has_explanation(client, web_done_run):
     text = client.get(f"/runs/{web_done_run}", params={"ind": "total"}).text
     # 對標 3 列 + 院內 3 列，每列 4 個數字格
     assert text.count('<template class="ev-body"') == 24
-    assert "20 ÷ 24 = 0.83" in text and "✓ 重算值與存檔值一致" in text
+    assert "20 ÷ 120 = 0.17" in text and "✓ 重算值與存檔值一致" in text
     assert "/static/evidence.js" in text
 
 
@@ -51,7 +51,7 @@ def test_evidence_teachers_and_group(client, web_done_run):
     uid = ncu_unit(client, web_done_run)
     teachers = client.get(f"/runs/{web_done_run}/evidence",
                           params={"unit": uid, "cmp": "benchmark", "ind": "total", "col": "teachers"}).text
-    assert "教育部 114 學年" in teachers and "代碼" in teachers
+    assert "教育部 110 學年" in teachers and "教育部 114 學年" in teachers and "120 人年" in teachers
     group = client.get(f"/runs/{web_done_run}/evidence",
                        params={"unit": uid, "cmp": "benchmark", "ind": "total", "col": "rank"}).text
     assert group.count('class="ev-group') == 3 and "ev-me" in group

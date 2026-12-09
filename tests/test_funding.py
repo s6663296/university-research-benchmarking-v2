@@ -62,6 +62,63 @@ async def test_average_over_years_and_newer_file_wins(session, done_run):
     assert im.nstc_avg == 600000 and count_text(im.nstc_count_avg) == "1.50"
 
 
+def _run_unit(session, run, dept):
+    from sqlalchemy import select
+    from app.db.models import RunUnit, Unit
+    return session.scalars(select(RunUnit).join(Unit, Unit.id == RunUnit.unit_id).where(
+        RunUnit.run_id == run.id, Unit.ncu_dept == dept, RunUnit.role == "ncu")).first()
+
+
+async def test_per_faculty_uses_teacher_years_of_funding_years(session, done_run):
+    """與論文師均一致：經費總額 ÷ 經費年度（民國年 = 學年度）的教師人年。"""
+    import_funding(session, "113.xlsx", build_funding([(113, "國科會計畫", "管理學院", "資訊管理學系", 400000)]))
+    import_funding(session, "114.xlsx", build_funding([(114, "產學合作計畫", "管理學院", "資訊管理學系", 800000)]))
+    t = funding_table(session, done_run, "管理學院")
+    im = next(r for r in t.rows if r.ncu_dept == "資訊管理學系")
+    saved = {d["academic_year"]: d["count"] for d in _run_unit(session, done_run, "資訊管理學系").publication_teacher_details}
+    assert im.teachers == saved[113] + saved[114]
+    assert im.per_faculty == Decimal(1200000) / im.teachers == im.total_avg / (Decimal(im.teachers) / 2)
+    assert (t.teacher_label, t.teacher_period, t.per_faculty_header) == ("教師人年", "113、114", "C×2/D")
+
+
+async def test_per_faculty_pending_when_a_funding_year_lacks_teachers(session, done_run):
+    from tests.run_helpers import remove_publication_teacher_year
+    remove_publication_teacher_year(_run_unit(session, done_run, "資訊管理學系"), 113)
+    session.commit()
+    import_funding(session, "113.xlsx", build_funding([(113, "國科會計畫", "管理學院", "資訊管理學系", 400000)]))
+    im = next(r for r in funding_table(session, done_run, "管理學院").rows if r.ncu_dept == "資訊管理學系")
+    assert im.teachers is None and im.per_faculty is None
+
+
+async def test_unit_outside_run_looks_up_each_funding_year(session, done_run):
+    from app.db.models import Unit
+    from app.teachers.service import teacher_counts, teacher_key
+    session.delete(_run_unit(session, done_run, "會計研究所"))
+    session.commit()
+    import_funding(session, "f.xlsx", build_funding([(113, "國科會計畫", "管理學院", "會計研究所", 1),
+                                                    (114, "國科會計畫", "管理學院", "會計研究所", 1)]))
+    row = next(r for r in funding_table(session, done_run, "管理學院").rows if r.ncu_dept == "會計研究所")
+    unit = session.get(Unit, row.unit_id)
+    expected = sum(next(iter(teacher_counts(session, done_run.teacher_import_id, y, "total",
+                                            [teacher_key(unit)]).values())).value for y in (113, 114))
+    assert row.teachers == expected
+
+
+async def test_legacy_run_keeps_single_year_teachers(session, done_run):
+    import json
+    scope = json.loads(done_run.scope_json)
+    scope.pop("publication_teacher_years")
+    done_run.scope_json = json.dumps(scope)
+    session.commit()
+    import_funding(session, "113.xlsx", build_funding([(113, "國科會計畫", "管理學院", "資訊管理學系", 400000)]))
+    import_funding(session, "114.xlsx", build_funding([(114, "國科會計畫", "管理學院", "資訊管理學系", 800000)]))
+    t = funding_table(session, done_run, "管理學院")
+    im = next(r for r in t.rows if r.ncu_dept == "資訊管理學系")
+    assert im.teachers == _run_unit(session, done_run, "資訊管理學系").teacher_count
+    assert im.per_faculty == Decimal(600000) / im.teachers
+    assert (t.teacher_label, t.teacher_period, t.per_faculty_header) == ("單年教師數", "114", "C/D")
+
+
 async def test_years_outside_period_are_ignored(session, done_run):
     import_funding(session, "f.xlsx", build_funding([(109, "國科會計畫", "管理學院", "資訊管理學系", 5)]))
     assert not funding_table(session, done_run, "管理學院").has_data
@@ -87,7 +144,7 @@ async def test_pptx_has_funding_section_and_renumbers(session, done_run, tmp_pat
     assert p.slides[2].shapes.title.text == "管理學院國科會及產學計畫經費年平均"
     table = next(s.table for s in p.slides[2].shapes if s.has_table)
     rows = [[c.text for c in r.cells] for r in table.rows]
-    assert rows[0] == ["系所", "國科會\n件數", "國科會\n年平均 (A)", "產學\n年平均 (B)", "加總\n(C=A+B)", "單年教師數\n(D)",
+    assert rows[0] == ["系所", "國科會\n件數", "國科會\n年平均 (A)", "產學\n年平均 (B)", "加總\n(C=A+B)", "教師人年\n(D)",
                        "師均經費\n(C/D)"]
     assert rows[1][:5] == ["資訊管理學系", "2", "1,500,000", "300,000", "1,800,000"]
     assert rows[3][3] == "-"                                       # 會計所沒有產學計畫

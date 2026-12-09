@@ -1,3 +1,5 @@
+import json
+
 from app.ai.baseline import auto_baseline, baseline_choices, baseline_for, basis_differences
 from app.runs.service import create_run
 from tests.run_helpers import TODAY, default_config, seed
@@ -76,6 +78,16 @@ def test_basis_differences_years_and_choices(session):
     cur = mk(session, (2021, 2025))
     assert basis_differences(cur, base, DEPT) == ["分析年數不同"]
     assert [r.id for r in baseline_choices(session, cur)] == [base.id]
+
+
+def test_basis_differences_between_legacy_and_teacher_years(session):
+    seed(session)
+    base = mk(session, (2020, 2024))
+    cur = mk(session, (2021, 2025))
+    scope = json.loads(base.scope_json)
+    del scope["publication_teacher_years"]
+    base.scope_json = json.dumps(scope)
+    assert basis_differences(cur, base, DEPT) == ["師均分母不同（教師人年與單年教師數）"]
 
 
 def test_choices_leave_out_same_period_reruns(session):

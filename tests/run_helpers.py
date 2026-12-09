@@ -1,5 +1,6 @@
 """測試用：建立可執行的分析（mapping + 教師數 + run）與模擬 Elsevier 伺服器。"""
 
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -40,8 +41,16 @@ def default_config(**kw) -> RunConfig:
 
 def seed(session) -> None:
     v, _ = import_mapping(session, "m.xlsx", sample_mapping())
-    imp = import_moe(session, "moe.xlsx", sample_moe())
+    imp = import_moe(session, "moe.xlsx", sample_moe(range(105, 115)))
     auto_link(session, v.id, imp.id)
+
+
+def remove_publication_teacher_year(ru, year=110):
+    detail = json.loads(ru.teacher_detail_json)
+    annual = next(d for d in detail["publication_years"] if d["academic_year"] == year)
+    annual.update(count=None, source="missing", rows=[])
+    annual.pop("override", None)
+    ru.teacher_detail_json = json.dumps(detail)
 
 
 @dataclass

@@ -65,11 +65,12 @@ def _indicator_sheet(wb, session, run, ind, groups, explainer):
     for g in groups:
         title = {"benchmark": f"對標學校比較：{g.key}", "college": f"{g.key}內系所比較",
                  "custom": "自訂比較"}[g.comparison]
-        _append(ws, [title], BOLD)
         t = indicator_table(session, run.id, g.comparison, g.key, ind.id, explainer=explainer)
+        _append(ws, [f"{title}（{t.ranking_coverage}）" if t.ranking_coverage else title], BOLD)
         if ind.aggregate == "count":
             n = run.period_to - run.period_from + 1
-            _append(ws, ["單位", f"{n}年篇數 (A)", "單年教師數 (B)", "師均 (A/B)", "名次", "教師數人工修改"], BOLD)
+            rate = "師均 (A/B)（篇／人年）" if run.uses_teacher_years else "師均 (A/B)"
+            _append(ws, ["單位", f"{n}年篇數 (A)", f"{run.publication_teacher_label} (B)", rate, "名次", "教師數人工修改"], BOLD)
             for r in t.rows:
                 _append(ws, [r.label, PENDING if r.raw is None else int(r.raw),
                              PENDING if r.teachers is None else r.teachers, _num(r.value), r.rank,
@@ -121,9 +122,9 @@ def _funding_sheets(wb, session: Session, run: Run) -> None:
         _append(ws, [f"{t.college}國科會及產學計畫經費年平均（{'、'.join(map(str, t.years))} 年度）"], BOLD)
         n = len(t.years)
         ws.append([f"計算：A = 國科會經費合計 ÷ {n}（年度數）；B = 產學經費合計 ÷ {n}；C = A + B；"
-                   "師均經費 = C ÷ D（單年教師數）"])
+                   f"D = {t.teacher_label}（{t.teacher_period} 學年度）；師均經費 = {t.per_faculty_formula}"])
         _append(ws, ["系所", "國科會件數", "國科會件數年平均", "國科會經費合計", "國科會年平均 (A)", "產學件數",
-                     "產學經費合計", "產學年平均 (B)", "加總 (C=A+B)", "單年教師數 (D)", "師均經費 (C/D)", "年度數"], BOLD)
+                     "產學經費合計", "產學年平均 (B)", "加總 (C=A+B)", f"{t.teacher_label} (D)", f"師均經費 ({t.per_faculty_header})", "年度數"], BOLD)
         for r in t.rows:
             ws.append([r.ncu_dept, r.nstc_count, float(r.nstc_count_avg), float(r.nstc_amount), float(r.nstc_avg),
                        r.industry_count, float(r.industry_amount), float(r.industry_avg), float(r.total_avg),
@@ -157,7 +158,7 @@ def build_run_workbook(session: Session, run_id: int, out_path: Path) -> Path:
         _append(ws, ["單位", "對外/對內項目", *(labels[i] for i in SUMMARY_INDICATORS)], BOLD)
         for s in summary_table(session, run_id, college, explainer):
             item = f"對標學校: {s.group_size}間" if s.comparison == "benchmark" else f"{college}內"
-            ws.append([s.dept_label, item, *(PENDING if v is None else f"#{v}" for v in s.ranks.values())])
+            ws.append([s.dept_label, item, *(s.rank_label(i) for i in SUMMARY_INDICATORS)])
             for col, ind_id in enumerate(SUMMARY_INDICATORS, start=3):
                 _comment(ws, col, s.explain.get(ind_id))
         ws.append([])
@@ -198,17 +199,23 @@ def build_run_workbook(session: Session, run_id: int, out_path: Path) -> Path:
                  "教育部學年", "欄位", "系所代碼", "系所名稱", "該列人數"], BOLD)
     for ru in run_units:
         u = units[ru.unit_id]
-        manual = ru.teacher_source.startswith("manual")
-        base = [u.school, u.ncu_dept, u.dept_zh, PENDING if ru.teacher_count is None else ru.teacher_count,
-                "人工修改" if manual else {"moe": "教育部", "missing": "缺資料"}.get(ru.teacher_source, ru.teacher_source),
-                ru.teacher_source.split(":", 1)[1] if manual else ""]
-        if not ru.teacher_detail_json:  # 舊分析沒有快照
+        details = ru.publication_teacher_details
+        if not details and ru.teacher_detail_json:
+            details = [dict(json.loads(ru.teacher_detail_json), count=ru.teacher_count)]
+        if not details:  # 舊分析沒有快照
+            source, _, reason = ru.teacher_source.partition(":")
+            base = [u.school, u.ncu_dept, u.dept_zh, PENDING if ru.teacher_count is None else ru.teacher_count,
+                    {"moe": "教育部", "missing": "缺資料", "manual": "人工修改"}.get(source, source), reason]
             ws.append([*base, "", "", "未保存", "", ""])
             continue
-        detail = json.loads(ru.teacher_detail_json)
-        moe = [detail["academic_year"], TEACHER_COLUMNS.get(detail["column"], detail["column"])]
-        for r in detail["rows"] or [dict(code="查無對應", name="", value=None)]:  # 對到多列就拆成多列
-            ws.append([*base, *moe, r["code"], r["name"], r["value"]])
+        for detail in details:
+            source = detail["source"]
+            base = [u.school, u.ncu_dept, u.dept_zh, PENDING if detail["count"] is None else detail["count"],
+                    {"moe": "教育部", "missing": "缺資料", "manual": "人工修改"}.get(source, source),
+                    (detail.get("override") or {}).get("reason", "")]
+            moe = [detail["academic_year"], TEACHER_COLUMNS.get(detail["column"], detail["column"])]
+            for r in detail["rows"] or [dict(code="查無對應", name="", value=None)]:
+                ws.append([*base, *moe, r["code"], r["name"], r["value"]])
 
     ws = wb.create_sheet("待確認")
     _append(ws, ["類型", "學校", "中大系所", "說明", "狀態", "備註"], BOLD)
@@ -223,7 +230,7 @@ def build_run_workbook(session: Session, run_id: int, out_path: Path) -> Path:
         ("期間", f"{run.period_from}-{run.period_to}"),
         ("比較範圍", "、".join(COMPARISON_LABELS[c] for c in sorted({g.comparison for g in groups}))),
         ("資料取得日期", notes.get("data_date", "")), ("資料來源", notes.get("source", "")),
-        ("教師數", f"教育部公開資訊平台 {run.academic_year} 學年度"),
+        ("教師數", f"教育部公開資訊平台 {run.publication_teacher_period} 學年度"),
         ("排除自我引用", notes.get("self_citation", "")),
         *((f"指標重要性：{i.label}", (notes.get("importance") or {}).get(i.id, "")) for i in INDICATORS),
         ("補充說明", notes.get("extra", "")),

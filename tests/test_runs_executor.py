@@ -14,7 +14,7 @@ from app.db.settings_store import get_setting, set_setting
 from app.runs.executor import execute_run, recompute, recompute_flagged
 from app.runs.manager import mark_interrupted
 from tests.elsevier_fixtures import SCIVAL_URL
-from tests.run_helpers import PAPERS, FakeElsevier, fake_client, make_run
+from tests.run_helpers import PAPERS, TODAY, FakeElsevier, default_config, fake_client, make_run, remove_publication_teacher_year, seed
 
 
 def cached_client(session_factory) -> ElsevierClient:
@@ -51,7 +51,7 @@ async def test_full_run_writes_results(session, session_factory, respx_mock):
     session.expire_all()
     assert session.get(Run, run.id).status == "done"
     r = result(session, run.id, "中央", "資訊管理學系", "benchmark", "total")
-    assert r.raw == 20 and r.value == Decimal("0.83")  # 20/24，不除以年數
+    assert r.raw == 20 and r.value == Decimal("0.17")  # 20/120 人年
     assert r.rank is not None
     # 每組每指標都有結果：benchmark 3 單位 + college 3 單位，7 個指標
     assert session.scalar(select(func.count()).select_from(Result).where(Result.run_id == run.id)) == 6 * 7
@@ -133,9 +133,28 @@ async def test_ranks_within_group(session, session_factory, respx_mock):
     run = make_run(session)
     FakeElsevier().install(respx_mock)
     await execute_run(run.id, session_factory, fake_client())
-    # 對標組總篇數師均：中央 20/5/24=0.17、台大 20/5/16=0.25、政治 10/5/17=0.12
+    # 對標組總篇數師均：中央 20/120=0.17、台大 20/80=0.25、政治 10/85=0.12
     ranks = {s: result(session, run.id, s, "資訊管理學系", "benchmark", "total").rank for s in ("中央", "台大", "政治")}
     assert ranks == {"台大": 1, "中央": 2, "政治": 3}
+
+
+async def test_varying_headcount_can_change_ranking(session, session_factory, respx_mock):
+    from app.runs.service import create_run
+    from app.teachers.service import add_override
+
+    seed(session)
+    set_setting(session, "self_citation_strategy", "none")
+    dept = "資訊管理學系"
+    for year, count in enumerate((10, 12, 15, 18, 20), start=110):
+        add_override(session, "中央", dept, year, count, "系所確認")
+    run = create_run(session, default_config(), today=TODAY)
+    FakeElsevier().install(respx_mock)
+    await execute_run(run.id, session_factory, fake_client())
+
+    ncu = result(session, run.id, "中央", dept, "benchmark", "total")
+    ntu = result(session, run.id, "台大", dept, "benchmark", "total")
+    assert (ncu.raw, ncu.value, ncu.rank) == (20, Decimal("0.27"), 1)
+    assert (ntu.raw, ntu.value, ntu.rank) == (20, Decimal("0.25"), 2)
 
 
 async def test_failed_unit_does_not_stop_others(session, session_factory, respx_mock):
@@ -274,7 +293,7 @@ async def test_refetch_unit_recomputes(session, session_factory, respx_mock):
     session.expire_all()
     assert session.get(RunUnit, ntu.id).status == "done"
     assert anomalies(session, run.id, "fetch_failed") == []
-    assert result(session, run.id, "台大", "資訊管理學系", "benchmark", "total").value == Decimal("1.25")
+    assert result(session, run.id, "台大", "資訊管理學系", "benchmark", "total").value == Decimal("0.25")
 
 
 async def test_confirmed_anomaly_kept_on_recompute(session, session_factory, respx_mock):
@@ -292,11 +311,13 @@ async def test_confirmed_anomaly_kept_on_recompute(session, session_factory, res
 async def test_missing_teacher_anomaly(session, session_factory, respx_mock):
     run = make_run(session)
     ru = run_unit(session, run.id, "政治", "資訊管理學系")
-    ru.teacher_count = None
+    remove_publication_teacher_year(ru)
     session.commit()
     FakeElsevier().install(respx_mock)
     await execute_run(run.id, session_factory, fake_client())
-    assert [a.unit_id for a in anomalies(session, run.id, "missing_teacher")] == [ru.unit_id]
+    missing = anomalies(session, run.id, "missing_teacher")
+    assert [a.unit_id for a in missing] == [ru.unit_id]
+    assert "110 學年度" in missing[0].detail
     r = result(session, run.id, "政治", "資訊管理學系", "benchmark", "total")
     assert r.value is None and r.rank is None and r.raw == 10
 
@@ -390,6 +411,14 @@ def test_mark_interrupted_resets_both_fetch_steps(session):
 async def test_old_results_recomputed_once_when_flagged(session, session_factory, respx_mock):
     """公式改成不除以年數後，舊分析（存的是 ÷ 年數的值）在啟動時依原始資料重算一次。"""
     run = make_run(session)
+    scope = json.loads(run.scope_json)
+    del scope["publication_teacher_years"]
+    run.scope_json = json.dumps(scope)
+    for ru in session.scalars(select(RunUnit).where(RunUnit.run_id == run.id)):
+        detail = json.loads(ru.teacher_detail_json)
+        del detail["publication_years"]
+        ru.teacher_detail_json = json.dumps(detail)
+    session.commit()
     FakeElsevier().install(respx_mock)
     await execute_run(run.id, session_factory, fake_client())
     r = result(session, run.id, "中央", "資訊管理學系", "benchmark", "total")

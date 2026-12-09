@@ -4,6 +4,7 @@ from sqlalchemy import select
 
 from app.db.models import RunUnit, Unit
 from app.reports.tables import fmt, indicator_table, summary_table, unit_label
+from tests.run_helpers import remove_publication_teacher_year
 
 def u(school, dept="資訊管理學系"):
     return Unit(school=school, ncu_dept=dept, dept_en="x")
@@ -17,16 +18,16 @@ def test_unit_label_uses_names_from_mapping():
 
 async def test_indicator_table_sorted(session, done_run):
     t = indicator_table(session, done_run.id, "benchmark", "資訊管理學系", "total")
-    # 台大 20/16=1.25、中央 20/24=0.83、政大 10/17=0.59（師均不除以年數）
+    # 台大 20/80=0.25、中央 20/120=0.17、政大 10/85=0.12
     assert [r.label for r in t.rows] == ["資訊管理學系-台大", "資訊管理學系-中央", "資訊管理學系-政治"]
     ncu = t.rows[1]
-    assert ncu.is_ncu and ncu.raw == 20 and ncu.teachers == 24 and ncu.value == Decimal("0.83") and ncu.rank == 2
+    assert ncu.is_ncu and ncu.raw == 20 and ncu.teachers == 120 and ncu.value == Decimal("0.17") and ncu.rank == 2
 
 
 async def test_none_sorted_last(session, done_run):
     ru = session.scalars(select(RunUnit).join(Unit, Unit.id == RunUnit.unit_id)
                          .where(RunUnit.run_id == done_run.id, Unit.school == "台大")).one()
-    ru.teacher_count = None
+    remove_publication_teacher_year(ru)
     session.commit()
     from app.runs.executor import recompute
     recompute(session, done_run.id)

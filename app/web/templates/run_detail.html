@@ -35,7 +35,7 @@
     <tr>
       <td>{{ r.dept_label }}</td>
       <td>{% if r.comparison == "benchmark" %}對標學校: {{ r.group_size }}間{% else %}{{ college }}內{% endif %}</td>
-      {% for k in summary_labels %}{% set e = r.explain[k] %}<td class="num">{% if r.ranks[k] is none %}<span class="pending">待確認</span>{% else %}#{{ r.ranks[k] }}{% endif %}{{ ev(e, run.id, "?ind=%s&hl=%d#u%d-%s" % (k, e.where[0], e.where[0], r.comparison)) }}</td>{% endfor %}
+      {% for k in summary_labels %}{% set e = r.explain[k] %}<td class="num"><span{% if r.ranks[k] is none %} class="pending"{% endif %}>{{ r.rank_label(k) }}</span>{{ ev(e, run.id, "?ind=%s&hl=%d#u%d-%s" % (k, e.where[0], e.where[0], r.comparison)) }}</td>{% endfor %}
     </tr>
     {% endfor %}
   </table>
@@ -46,11 +46,11 @@
   <div class="pair">
   {% for title, t in tables %}
   <div>
-    <h3>{{ title }}</h3>
+    <h3>{{ title }}{% if t.ranking_coverage %}（{{ t.ranking_coverage }}）{% endif %}</h3>
     <div class="table-scroll" role="region" aria-label="表格" tabindex="0">
     <table>
       {% if indicator.aggregate == "count" %}
-      <tr><th>單位</th><th class="num">{{ n }}年篇數 (A)</th><th class="num">單年教師數 (B)</th><th class="num">師均 (A/B)</th><th class="num">名次</th></tr>
+      <tr><th>單位</th><th class="num">{{ n }}年篇數 (A)</th><th class="num">{{ run.publication_teacher_label }} (B)</th><th class="num">師均 (A/B){% if run.uses_teacher_years %}（篇／人年）{% endif %}</th><th class="num">名次</th></tr>
       {% for r in t.rows %}
       <tr id="u{{ r.unit_id }}-{{ t.comparison }}"{% if r.is_ncu or hl == r.unit_id %} class="{{ 'ncu' if r.is_ncu }}{{ ' hl' if hl == r.unit_id }}"{% endif %}>
         <td>{{ r.label }}</td>
@@ -120,7 +120,7 @@
   {% else %}
   <div class="table-scroll" role="region" aria-label="表格" tabindex="0">
   <table>
-    <tr><th>系所</th><th class="num">國科會件數{% if n > 1 %}（年平均）{% endif %}</th><th class="num">國科會年平均 (A)</th><th class="num">產學年平均 (B)</th><th class="num">加總 (C=A+B)</th><th class="num">單年教師數 (D)</th><th class="num">師均經費 (C/D)</th></tr>
+    <tr><th>系所</th><th class="num">國科會件數{% if n > 1 %}（年平均）{% endif %}</th><th class="num">國科會年平均 (A)</th><th class="num">產學年平均 (B)</th><th class="num">加總 (C=A+B)</th><th class="num">{{ t.teacher_label }} (D)</th><th class="num">師均經費 ({{ t.per_faculty_header }})</th></tr>
     {% for r in t.rows %}
     <tr>
       <td>{{ r.ncu_dept }}</td>
@@ -187,7 +187,7 @@
   <table>
     <tr><th>資料取得日期</th><td>{{ notes.data_date }}</td></tr>
     <tr><th>資料來源</th><td>{{ notes.source }}</td></tr>
-    <tr><th>教師數</th><td>教育部公開資訊平台 {{ run.academic_year }} 學年度（{{ "專任教師數-教師總數總計" if run.teacher_column == "total" else "專任助理教授以上人數-總計" }}）</td></tr>
+    <tr><th>師均教師數</th><td>教育部公開資訊平台 {{ run.publication_teacher_period }} 學年度（{{ "專任教師數-教師總數總計" if run.teacher_column == "total" else "專任助理教授以上人數-總計" }}）</td></tr>
     <tr><th>排除自我引用</th><td>{{ notes.self_citation }}</td></tr>
     <tr><th>指標重要性</th><td>{% for i in indicators %}{{ i.label }}：{{ notes.importance[i.id] if notes.importance else "" }}<br>{% endfor %}</td></tr>
   </table>

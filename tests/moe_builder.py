@@ -27,10 +27,10 @@ def build_moe(rows: list[tuple]) -> bytes:
     return buf.getvalue()
 
 
-def sample_moe() -> bytes:
+def sample_moe(years=(113, 114)) -> bytes:
     """配合 mapping_builder.sample_mapping 的教師數。"""
     rows = []
-    for year in (113, 114):
+    for year in years:
         rows += [
             (year, "國立中央大學", "06131053", "資訊管理學系", 24, 23),
             (year, "國立中央大學", "04131027", "財務金融學系", 10, 10),

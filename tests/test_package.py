@@ -116,6 +116,7 @@ async def test_teacher_workbook_uses_run_teacher_counts(session, done_run, tmp_p
     header_idx = next(i for i, r in enumerate(rows) if r[0] == "學校")
     assert rows[header_idx] == ("學校", "系所", "學年度", "教育部教師數", "來源說明", "修正後人數", "修正理由")
     body = {r[0]: r for r in rows[header_idx + 1:]}
+    assert [r[2] for r in rows[header_idx + 1:] if r[0] == "中央（本系所）"] == list(range(110, 115))
     assert body["中央（本系所）"][2:4] == (114, 24) and body["台大"][3] == 16 and body["政治"][3] == 17
     assert "教育部 114 學年" in body["中央（本系所）"][4]
     assert body["台大"][5] is None and body["台大"][6] is None

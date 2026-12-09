@@ -100,7 +100,7 @@ def _indicators(session: Session, run: Run, dept: str, college: str, unit_id: in
 def _funding_row(row: FundingRow) -> dict:
     return {"國科會年平均": money(row.nstc_avg), "產學年平均": money(row.industry_avg),
             "合計年平均": money(row.total_avg), "每位教師平均": money(row.per_faculty),
-            "教師數": row.teachers}
+            "教師人年" if row.teacher_years else "教師數": row.teachers}
 
 
 def _funding(session: Session, run: Run, dept: str, college: str) -> dict | None:
@@ -195,6 +195,7 @@ def dept_input(session: Session, run: Run, dept: str) -> dict:
     college = unit.ncu_college
     base = baseline_for(session, run, dept)
     return {"系所": dept, "學院": college, "期間": _period(run), "教師數學年度": run.academic_year,
+            **({"論文師均": "期間篇數除以各學年度教師數加總，單位為篇／人年"} if run.uses_teacher_years else {}),
             "指標": _indicators(session, run, dept, college, unit.id),
             "計畫經費": _funding(session, run, dept, college),
             "待人工確認": _anomalies(session, run, dept),

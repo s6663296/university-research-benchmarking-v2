@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from sqlalchemy import select
 
-from app.db.models import RunUnit, Unit
+from app.db.models import RunUnit, TeacherCountRow, Unit
 from app.mapping.service import import_mapping
 from app.runs.scope import RunConfig
 from app.runs.service import create_run
@@ -26,7 +26,7 @@ def cfg(**kw):
 @pytest.fixture
 def seeded(session):
     v, _ = import_mapping(session, "m.xlsx", sample_mapping())
-    imp = import_moe(session, "moe.xlsx", sample_moe())
+    imp = import_moe(session, "moe.xlsx", sample_moe(range(105, 115)))
     auto_link(session, v.id, imp.id)
     return session
 
@@ -48,8 +48,15 @@ def test_create_blocks_bad_period(seeded):
 
 
 def test_create_blocks_unknown_year(seeded):
-    with pytest.raises(ValueError, match="110"):
-        create_run(seeded, cfg(academic_year=110), today=TODAY)
+    with pytest.raises(ValueError, match="104"):
+        create_run(seeded, cfg(academic_year=104), today=TODAY)
+
+
+def test_explicit_exception_without_teacher_import(session):
+    import_mapping(session, "m.xlsx", sample_mapping())
+    run = create_run(session, cfg(academic_year=0, allow_missing_teacher_years=True), today=TODAY)
+    assert run.teacher_import_id is None
+    assert all(ru.publication_teacher_total is None for ru in run_units(session, run.id))
 
 
 def test_create_run_queries(seeded):
@@ -80,6 +87,36 @@ def test_unit_shared_by_groups_created_once(seeded):
     run = create_run(seeded, cfg(), today=TODAY)
     ids = [ru.unit_id for ru in run_units(seeded, run.id)]
     assert len(ids) == len(set(ids)) == 5
+
+
+@pytest.mark.parametrize(("start", "counts", "total"), [
+    (2025, [20], 20),
+    (2023, [0, 18, 20], 38),
+    (2023, [15, 18, 20], 53),
+    (2021, [10, 12, 15, 18, 20], 75),
+    (2020, [7, 10, 12, 15, 18, 20], 82),
+    (2016, [3, 4, 5, 6, 7, 10, 12, 15, 18, 20], 100),
+    (2023, [None, 18, 20], None),
+])
+def test_publication_teacher_total_for_selected_years(seeded, start, counts, total):
+    for year, count in zip(range(start - 1911, 115), counts):
+        if count is not None:
+            add_override(seeded, "中央", "資訊管理學系", year, count, "系所確認")
+        else:
+            row = seeded.scalars(select(TeacherCountRow).where(
+                TeacherCountRow.academic_year == year, TeacherCountRow.moe_unit_code == "06131053")).one()
+            seeded.delete(row)
+            seeded.commit()
+    run = create_run(seeded, cfg(year_from=start, academic_year=113), today=TODAY)
+    ru = next(ru for ru in run_units(seeded, run.id) if ru.role == "ncu"
+              and seeded.get(Unit, ru.unit_id).ncu_dept == "資訊管理學系")
+    assert run.uses_teacher_years
+    assert ru.publication_teacher_total == total
+    assert [d["academic_year"] for d in ru.publication_teacher_details] == list(range(start - 1911, 115))
+    assert [d["count"] for d in ru.publication_teacher_details] == counts
+    add_override(seeded, "中央", "資訊管理學系", 114, 30, "事後修正")
+    seeded.expire_all()
+    assert ru.publication_teacher_total == total
 
 
 def test_create_run_raises_on_blocking_error(session):

@@ -94,8 +94,8 @@ class MoeFetcher:
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    async def available_years(self) -> list[int]:
-        if not self.years:
+    async def available_years(self, *, refresh: bool = False) -> list[int]:
+        if refresh or not self.years:
             async with self.http_factory() as http:
                 self.years = await fetch_years(http)
         return self.years

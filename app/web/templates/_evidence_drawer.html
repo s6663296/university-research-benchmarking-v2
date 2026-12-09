@@ -7,7 +7,7 @@
   {% if e.formula %}<dt>公式</dt><dd>{{ e.formula }}</dd>{% endif %}
   {% if e.substituted %}<dt>代入</dt><dd>{{ e.substituted }}</dd>{% endif %}
   {% if e.missing_reason %}<dt>待確認</dt><dd class="pending">{{ e.missing_reason }}</dd>{% endif %}
-  {% for s in e.sources %}<dt>{{ s.label }}</dt><dd>{% if s.label == "Scopus 查詢" %}<code>{{ s.text }}</code>{% else %}{{ s.text }}{% endif %}</dd>{% endfor %}
+  {% for s in e.sources %}<dt>{{ s.label }}</dt><dd>{% if s.label == "Scopus 查詢" %}<code>{{ s.text }}</code>{% else %}{% for line in s.text.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% endif %}</dd>{% endfor %}
 </dl>
 
 {% if kind == "papers" %}
@@ -33,20 +33,24 @@
 
 {% elif kind == "teachers" %}
 <h3>教育部對應明細</h3>
-{% if not detail %}
+{% if not details %}
 <p class="muted">無對應明細</p>
 {% else %}
-{% if detail.rows %}
 <div class="table-scroll" role="region" aria-label="教育部對應明細" tabindex="0">
 <table>
   <tr><th>學年</th><th>學校</th><th>系所代碼</th><th>系所名稱</th><th class="num">人數</th></tr>
-  {% for r in detail.rows %}<tr><td>{{ detail.academic_year }}</td><td>{{ r.school }}</td><td>{{ r.code }}</td><td>{{ r.name }}</td><td class="num">{{ r.value }}</td></tr>{% endfor %}
+  {% for detail in details %}
+    {% for r in detail.rows %}
+      <tr><td>{{ detail.academic_year }}</td><td>{{ r.school }}</td><td>{{ r.code }}</td><td>{{ r.name }}</td><td class="num">{{ r.value }}</td></tr>
+    {% else %}
+      <tr><td>{{ detail.academic_year }}</td><td colspan="4" class="pending">教育部查無對應系所</td></tr>
+    {% endfor %}
+    {% if detail.override %}
+      <tr><td>{{ detail.academic_year }}</td><td colspan="3">人工修改／{{ detail.override.reason }}（{{ detail.override.created_at[:10] }}）</td><td class="num">{{ detail.override.count }}</td></tr>
+    {% endif %}
+  {% endfor %}
 </table>
 </div>
-{% else %}<p class="pending">教育部 {{ detail.academic_year }} 學年查無對應系所。</p>{% endif %}
-{% if detail.override %}
-<p>人工修改為 <strong>{{ detail.override.count }}</strong> 人：{{ detail.override.reason }}（{{ detail.override.created_at[:16] | replace("T", " ") }}）</p>
-{% endif %}
 {% endif %}
 
 {% elif kind == "group" %}
