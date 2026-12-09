@@ -631,3 +631,13 @@ def test_college_compare_heading_shows_baseline_years(client, run_id):
     slide = client.get(f"/runs/{run_id}?ind=ai&sel=college:{college}").text.split('class="ai-slide"')[1]
     heading = slide.split('class="ai-sub"')[1].split("</h3>")[0]
     assert f"前期：{period}" in heading
+
+
+def test_compare_section_hidden_without_baseline(client, run_id):
+    """找不到前期時不顯示「與前期比較」：過時總結裡舊的比較文字不會和「無前期資料」並排。"""
+    generate(client, run_id)   # FakeWriter 一律寫了比較說明，本系也沒有前期
+    college = college_of(client, run_id)
+    for sel_ in (f"dept:{DEPT}", f"college:{college}"):
+        slide = client.get(f"/runs/{run_id}?ind=ai&sel={sel_}").text.split('class="ai-slide"')[1].split('class="ai-actions"')[0]
+        assert 'class="ai-sub"' not in slide, sel_
+        assert slide.count("無前期資料可比較") == 1, sel_

@@ -102,8 +102,9 @@
 
     <div class="ai-slide">
       <h2 class="ai-title">{{ c.title }}</h2>
-      {% set show_compare = c.row and (c.comparison or c.rival_changes) and (c.kind == "college" or c.base) %}
-      {% if c.kind == "dept" and not show_compare %}{# 有比較段落時，前期年份寫在「與前期比較」旁 #}
+      {# 目前找不到前期時不顯示比較段落：過時總結裡的舊比較文字不會和「無前期資料」並排 #}
+      {% set show_compare = c.row and (c.comparison or c.rival_changes) and c.base_periods %}
+      {% if not show_compare %}{# 有比較段落時，前期年份寫在「與前期比較」旁 #}
       <p class="ai-meta">{% if c.base_periods %}前期：{{ c.base_periods | join("、") }}{% else %}無前期資料可比較{% endif %}</p>
       {% endif %}
 
@@ -114,7 +115,7 @@
         {% if c.challenges %}<div class="ai-col ai-col-b"><h3 class="ai-col-head">挑戰／機會</h3>{{ points(c.challenges) }}</div>{% endif %}
       </div>
       {% if show_compare %}{# 沒有前期時上方已註明，不重複 #}
-      <h3 class="ai-sub">與前期比較<span class="ai-sub-base">{% if c.base_periods %}前期：{{ c.base_periods | join("、") }}{% else %}無前期資料{% endif %}</span></h3>
+      <h3 class="ai-sub">與前期比較<span class="ai-sub-base">前期：{{ c.base_periods | join("、") }}</span></h3>
       <div class="ai-cols">
         {% if c.comparison %}<div class="ai-col ai-col-a"><h3 class="ai-col-head">{{ "本院變化" if c.kind == "college" else "本系所變化" }}</h3>{{ points(c.comparison) }}</div>{% endif %}
         {% if c.rival_changes %}<div class="ai-col ai-col-b"><h3 class="ai-col-head">競爭學校變化</h3>{{ points(c.rival_changes) }}</div>{% endif %}
