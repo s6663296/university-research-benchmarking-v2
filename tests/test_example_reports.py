@@ -8,10 +8,15 @@ import json
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+import pytest
 from pptx import Presentation
 
-REPORTS = sorted(Path("docs/產出範例-管理學院為例/管理學院").glob("*.pptx"))
+REPORT_DIR = Path("docs/產出範例-管理學院為例/管理學院")
+REPORTS = sorted(REPORT_DIR.glob("*.pptx"))
 KNOWN = Path(__file__).parent / "fixtures" / "example_report_known_mismatches.json"
+pytestmark = pytest.mark.skipif(
+    not REPORT_DIR.is_dir(), reason="本機 docs/ 中沒有範例報告目錄"
+)
 
 
 def num(text: str) -> Decimal | None:
