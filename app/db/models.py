@@ -1,5 +1,6 @@
 """SQLite 資料表（設計 §11）。JSON 內容一律以文字欄位存放，欄位名稱以 _json 結尾。"""
 
+import json
 import secrets
 from datetime import datetime
 from decimal import Decimal
@@ -148,6 +149,25 @@ class Run(Base):
     # 建立分析時各校要排除的他機構 {校名: [[名稱, AF-ID], ...]}；NULL 為舊分析，只看 mapping 中的學校
     extra_others_json: Mapped[str | None] = mapped_column(Text)
 
+    @property
+    def uses_teacher_years(self) -> bool:
+        return json.loads(self.scope_json or "{}").get("publication_teacher_years", False)
+
+    @property
+    def publication_teacher_years(self) -> range:
+        return range(self.period_from - 1911, self.period_to - 1911 + 1)
+
+    @property
+    def publication_teacher_label(self) -> str:
+        return "教師人年" if self.uses_teacher_years else "單年教師數"
+
+    @property
+    def publication_teacher_period(self) -> str:
+        if not self.uses_teacher_years:
+            return str(self.academic_year)
+        years = self.publication_teacher_years
+        return str(years[0]) if len(years) == 1 else f"{years[0]}–{years[-1]}"
+
 
 class AiSummary(Base):
     __tablename__ = "ai_summaries"
@@ -214,6 +234,24 @@ class RunUnit(Base):
     # 建立分析時的教師數來源快照（教育部各列、人工修改）；舊分析為 None
     teacher_detail_json: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
+
+    @property
+    def publication_teacher_details(self) -> list[dict]:
+        return json.loads(self.teacher_detail_json or "{}").get("publication_years", [])
+
+    @property
+    def publication_teacher_total(self) -> int | None:
+        details = self.publication_teacher_details
+        if not details:
+            return self.teacher_count
+        counts = [d["count"] for d in details]
+        return None if None in counts else sum(counts)
+
+    @property
+    def publication_teacher_manual(self) -> bool:
+        details = self.publication_teacher_details
+        return (any(d.get("override") for d in details) if details
+                else self.teacher_source.startswith("manual"))
 
 
 class RunPublication(Base):

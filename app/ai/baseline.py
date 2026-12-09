@@ -38,6 +38,8 @@ def basis_differences(run: Run, base: Run, dept: str) -> list[str]:
         diffs.append("對標學校不同")
     if run.academic_year != base.academic_year:
         diffs.append("教師數學年度不同")
+    if run.uses_teacher_years != base.uses_teacher_years:
+        diffs.append("師均分母不同（教師人年與單年教師數）")
     if run.teacher_column != base.teacher_column:
         diffs.append("教師數採用欄位不同")
     if not same_definition(run.self_citation_strategy, base.self_citation_strategy):

@@ -3,19 +3,69 @@
 <h1>分析設定</h1>
 {% if error %}<div class="notice error">{{ error }}</div>{% endif %}
 {% if not ready %}
-<p class="notice">請先匯入 <a href="/mapping">對標學校資料表</a> 與 <a href="/teachers">教師人數統計表</a>。</p>
+<p class="notice">請先匯入 <a href="/mapping">對標學校資料表</a>。</p>
 {% else %}
 <form method="post" action="/runs" id="run-form">
 <section class="card">
   <h2>期間與教師數</h2>
-  <label>起 <input type="number" name="year_from" value="{{ cfg.year_from }}" min="{{ year_min }}" max="{{ year_max }}" required style="width:6em"></label>
-  <label>迄 <input type="number" name="year_to" value="{{ cfg.year_to }}" min="{{ year_min }}" max="{{ year_max }}" required style="width:6em"></label>
-  <label>教師數學年度
-    <select name="academic_year">
-      {% for y in years | reverse %}<option value="{{ y }}" {% if y == cfg.academic_year %}selected{% endif %}>{{ y }}</option>{% endfor %}
-    </select></label>
-  <label><input type="checkbox" name="force_refresh" value="1" {% if cfg.force_refresh %}checked{% endif %}> 不使用快取</label>
+  {% set roc_offset = 1911 %}
+  {% set valid_period = year_min <= cfg.year_from <= cfg.year_to <= year_max %}
+  {% set first_year = cfg.year_from - roc_offset %}
+  {% set last_year = cfg.year_to - roc_offset %}
+  {% set missing_years = range(first_year, last_year + 1) | reject("in", years) | list if valid_period else [] %}
+  <div class="run-period">
+    <input type="number" id="year-from" name="year_from" value="{{ cfg.year_from }}" min="{{ year_min }}" max="{{ year_max }}" required aria-label="起始年">
+    <span aria-hidden="true">–</span>
+    <input type="number" id="year-to" name="year_to" value="{{ cfg.year_to }}" min="{{ year_min }}" max="{{ year_max }}" required aria-label="結束年">
+    <ol id="teacher-years" class="year-strip" aria-label="教師人年（學年度）"{% if not valid_period %} hidden{% endif %}>
+      {% if valid_period %}{% for y in range(first_year, last_year + 1) %}{% if y in years %}<li>{{ y }}</li>{% else %}<li class="missing"><a href="/teachers" title="未匯入">{{ y }}</a></li>{% endif %}{% endfor %}{% endif %}
+    </ol>
+  </div>
+  <div id="teacher-year-options" class="notice run-period-missing"{% if not missing_years %} hidden{% endif %}>
+    <a href="/teachers">補匯教師數</a>
+    <label><input type="checkbox" name="allow_missing_teacher_years" value="1"
+      {% if cfg.allow_missing_teacher_years %}checked{% endif %}{% if not missing_years %} disabled{% endif %}> 僅分析篇數等指標</label>
+  </div>
 </section>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const from = document.getElementById("year-from");
+  const to = document.getElementById("year-to");
+  const strip = document.getElementById("teacher-years");
+  const options = document.getElementById("teacher-year-options");
+  const allowMissing = options.querySelector("input");
+  const submit = from.form.querySelector('button[type="submit"]');
+  const imported = new Set({{ years | tojson }});
+  const refresh = () => {
+    strip.hidden = !from.validity.valid || !to.validity.valid || from.valueAsNumber > to.valueAsNumber;
+    let missing = 0;
+    if (!strip.hidden) {
+      const items = [];
+      for (let year = from.valueAsNumber - {{ roc_offset }}; year <= to.valueAsNumber - {{ roc_offset }}; year++) {
+        const li = document.createElement("li");
+        if (imported.has(year)) {
+          li.textContent = year;
+        } else {
+          missing++;
+          li.className = "missing";
+          const a = Object.assign(document.createElement("a"), {href: "/teachers", title: "未匯入", textContent: year});
+          li.append(a);
+        }
+        items.push(li);
+      }
+      strip.replaceChildren(...items);
+    }
+    options.hidden = missing === 0;
+    allowMissing.disabled = options.hidden;
+    if (options.hidden) allowMissing.checked = false;
+    submit.disabled = !options.hidden && !allowMissing.checked;
+  };
+  from.addEventListener("input", refresh);
+  to.addEventListener("input", refresh);
+  allowMissing.addEventListener("change", refresh);
+  refresh();
+});
+</script>
 
 <section class="card" id="dept-picker">
   <div class="picker-head">
@@ -224,7 +274,10 @@
 })();
 </script>
 
-<button type="submit">開始分析</button>
+<div class="form-actions">
+  <button type="submit">開始分析</button>
+  <label><input type="checkbox" name="force_refresh" value="1" {% if cfg.force_refresh %}checked{% endif %}> 不使用快取</label>
+</div>
 </form>
 {% endif %}
 {% endblock %}

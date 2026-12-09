@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Run
 from app.db.settings_store import get_setting
 from app.elsevier.selfcite import get_strategy
-from app.funding.service import FUNDING_NOTE_TEMPLATES, FundingTable, funding_files_text, funding_table
+from app.funding.service import FUNDING_NOTE_TEMPLATES, FundingTable, funding_table, funding_values
 from app.mapping.parser import is_ncu
 from app.mapping.service import units_of
 from app.metrics.indicators import BY_ID, importance_note
@@ -29,12 +29,17 @@ VARIABLES = {
     "學院": "系所所屬學院",
     "系所": "系所名稱",
     "學年度": "教師數的學年度",
+    "論文師資期間": "論文師均採用的教師數學年度",
+    "論文師資分母": "論文師均的教師數口徑",
     "資料日期": "資料取得日期",
     "名次門檻": "排名總表標紅的名次",
     "自我引用方式": "排除自我引用的方式",
     "經費年度": "經分表採用的年度",
     "經費年數": "經分表的年度數",
     "經費檔案": "經分表檔名",
+    "經費師資分母": "經費師均的教師數口徑",
+    "經費師資期間": "經費師均採用的教師數學年度",
+    "經費師均算式": "經費師均的算式",
 }
 # 每一頁都用得到的變數；其餘只在預設文字用到它的頁面提供
 GENERAL_VARIABLES = ("期間", "年數", "學院", "系所", "學年度", "資料日期")
@@ -43,9 +48,11 @@ FALLBACK_SAMPLES = {
     "期間": "2021-2025", "年數": "5", "學院": "管理學院", "系所": "資訊管理學系", "學年度": "114",
     "資料日期": "2026-01-01", "名次門檻": "3", "自我引用方式": "排除自我引用", "經費年度": "114",
     "經費年數": "1", "經費檔案": "經分表.xlsx",
+    "論文師資期間": "110–114", "論文師資分母": "教師人年",
+    "經費師資分母": "教師人年", "經費師資期間": "114", "經費師均算式": "C ÷ D",
 }
 
-BASE_NOTES = ("註1：單年教師數來自教育部公開資訊平台（{學年度}學年度）；標 * 者為人工修改。\n"
+BASE_NOTES = ("註1：{論文師資分母}來自教育部公開資訊平台（{論文師資期間}學年度）；標 * 者為人工修改。\n"
               "註2：資料來源 Scopus、SciVal，資料取得日期 {資料日期}。")
 
 
@@ -65,7 +72,7 @@ class PageText:
 
 
 def _count_formula(definition: str) -> str:
-    return f"A = {definition}的 {{年數}} 年篇數；B = 單年教師數\n師均 = A ÷ B"
+    return f"A = {definition}的 {{年數}} 年篇數；B = {{論文師資分母}}\n師均 = A ÷ B"
 
 
 PERIOD = "{期間} "
@@ -75,7 +82,7 @@ PAGES: tuple[PageText, ...] = (
         kicker="國科會及產學計畫經費", is_chapter=True,
         subtitle="資料來源：計畫管理系統經分表（{經費年度} 年度）；以計畫主持人主聘單位歸屬系所",
         formula="A = 國科會計畫經費加總 ÷ {經費年數}（年度數）\nB = 產學合作計畫經費加總 ÷ {經費年數}（年度數）\n"
-                "C = A + B；師均經費 = C ÷ D（單年教師數）",
+                "C = A + B；D = {經費師資分母}\n師均經費 = {經費師均算式}",
         notes="\n".join(FUNDING_NOTE_TEMPLATES)),
     PageText(
         "summary", "第二章：論文指標排名", "{學院}各系所論文指標於對標學校排名", title="{學院}各系所論文指標排名",
@@ -88,7 +95,7 @@ PAGES: tuple[PageText, ...] = (
     PageText(
         "pubs", "論文發表篇數", "論文發表師均", "QS / THE 看總篇數、高教深耕看 Q1", PERIOD + "論文發表篇數師均", PERIOD,
         subtitle=f"{importance_note(BY_ID['q1'])}（Q1）　{importance_note(BY_ID['total'])}（論文發表篇數）",
-        formula="A = Q1 期刊論文 {年數} 年總數；B = 論文 {年數} 年總數；C = 單年教師數\n"
+        formula="A = Q1 期刊論文 {年數} 年總數；B = 論文 {年數} 年總數；C = {論文師資分母}\n"
                 "Q1 師均 = A ÷ C；總計師均 = B ÷ C\nQ1：CiteScore 期刊排名前 25%",
         notes=BASE_NOTES + "\n註3：單位排序以 Q1 師均由高到低排序。"),
     PageText(
@@ -131,11 +138,11 @@ def report_values(session: Session, run: Run, ncu_dept: str, college: str, fundi
     return {
         "期間": f"{run.period_from}-{run.period_to}", "年數": run.period_to - run.period_from + 1,
         "學院": college, "系所": ncu_dept, "學年度": run.academic_year,
+        "論文師資期間": run.publication_teacher_period, "論文師資分母": run.publication_teacher_label,
         "資料日期": json.loads(run.notes_json or "{}").get("data_date", ""),
         "名次門檻": get_setting(session, "rank_highlight_top"),
         "自我引用方式": strategy.label,
-        "經費年度": "、".join(map(str, funding.years)), "經費年數": len(funding.years),
-        "經費檔案": funding_files_text(funding),
+        **funding_values(funding),
     }
 
 

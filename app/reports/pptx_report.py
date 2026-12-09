@@ -1057,6 +1057,8 @@ class ReportBuilder(DeckBuilder):
                 ("right", "college", self.college, f"{self.college}內系所比較")):
             table = indicator_table(self.session, self.run_id, comparison, key, indicator_id, sort_by)
             if table.rows:
+                if table.ranking_coverage:
+                    label = f"{label}（{table.ranking_coverage}）"
                 red = [header_rows + i for i, r in enumerate(table.rows) if r.unit_id == self.unit_id]
                 role, box = self._here(f"{side}_table")
                 tables.append((side, label, render(table), red, role, box))
@@ -1128,7 +1130,7 @@ class ReportBuilder(DeckBuilder):
         slide = self._page("funding", "funding", page_type="funding")
         # 表頭附公式代號、手動分兩行，窄欄才不會被擠成一字一行
         rows = [["系所", "國科會\n件數" + ("\n(年平均)" if n > 1 else ""), "國科會\n年平均 (A)", "產學\n年平均 (B)",
-                 "加總\n(C=A+B)", "單年教師數\n(D)", "師均經費\n(C/D)"]]
+                 "加總\n(C=A+B)", f"{t.teacher_label}\n(D)", f"師均經費\n({t.per_faculty_header})"]]
         red = []
         for r in t.rows:
             if r.unit_id == self.unit_id:
@@ -1158,7 +1160,7 @@ class ReportBuilder(DeckBuilder):
                 for c, v in enumerate(s.ranks.values(), start=2):
                     if v is not None and v <= highlight:
                         red.add((len(header) + len(rows), c))
-                rows.append([s.dept_label, label, *("待確認" if v is None else f"#{v}" for v in s.ranks.values())])
+                rows.append([s.dept_label, label, *(s.rank_label(i) for i in s.ranks)])
             return header + rows, red
 
         # 系所多到一頁放不下時分頁，同一系所的對標/院內兩列不拆開
@@ -1184,7 +1186,9 @@ class ReportBuilder(DeckBuilder):
         def render(t: IndicatorTable):
             total = {r.unit_id: r for r in indicator_table(self.session, self.run_id, t.comparison, t.key,
                                                            "total").rows}
-            rows = [["單位", "Q1", "總計", "單年\n教師數(C)", "師均", ""],
+            denominator = "教師\n人年(C)" if self.run.uses_teacher_years else "單年\n教師數(C)"
+            rate = "師均（篇／人年）" if self.run.uses_teacher_years else "師均"
+            rows = [["單位", "Q1", "總計", denominator, rate, ""],
                     ["", f"{n}年總數\n(A)", f"{n}年總數\n(B)", "", "Q1\n(A/C)", "總計\n(B/C)"]]
             for r in t.rows:
                 tot = total[r.unit_id]
@@ -1201,7 +1205,8 @@ class ReportBuilder(DeckBuilder):
         slide = self._page(indicator_id, "detail")
 
         def render(t: IndicatorTable):
-            return [["單位", f"{n}年篇數\n(A)", "單年教師數\n(B)", "師均\n(A/B)"],
+            rate = "師均（篇／人年）" if self.run.uses_teacher_years else "師均"
+            return [["單位", f"{n}年篇數\n(A)", f"{self.run.publication_teacher_label}\n(B)", f"{rate}\n(A/B)"],
                     *([_label(r, t.comparison), _count(r.raw), _teachers(r), fmt(r.value)] for r in t.rows)]
 
         self._pair(slide, render, indicator_id)

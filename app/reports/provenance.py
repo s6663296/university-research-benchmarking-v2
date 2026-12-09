@@ -116,11 +116,17 @@ def rank_text(values: dict[int, Decimal | None], me: int, labels: dict[int, str]
 
 
 def teacher_text(ru: RunUnit) -> str:
+    details = ru.publication_teacher_details
+    if details:
+        return "\n".join(teacher_detail_text(d) for d in details)
     if not ru.teacher_detail_json:
         source = ru.teacher_source
         label = f"人工修改：{source.split(':', 1)[1]}" if source.startswith("manual") else TEACHER_SOURCE.get(source, source)
         return f"本次分析未保存教育部對應明細（來源：{label}）"
-    d = json.loads(ru.teacher_detail_json)
+    return teacher_detail_text(json.loads(ru.teacher_detail_json))
+
+
+def teacher_detail_text(d: dict) -> str:
     head = f"教育部 {d['academic_year']} 學年「{TEACHER_COLUMNS.get(d['column'], d['column'])}」"
     rows = "、".join(f"{r['name']}（代碼 {r['code']}）{r['value']} 人" for r in d["rows"])
     if d.get("override"):
@@ -180,7 +186,7 @@ def columns_of(ind: Indicator) -> tuple[str, ...]:
     return ("raw", "teachers", "value", "rank") if ind.aggregate == "count" else ("value", "rank")
 
 
-COLUMN_LABELS = {"raw": "篇數 (A)", "teachers": "單年教師數 (B)", "rank": "名次"}
+COLUMN_LABELS = {"raw": "篇數 (A)", "rank": "名次"}
 
 
 class Explainer:
@@ -205,7 +211,7 @@ class Explainer:
             if ru is not None and ru.status == "done":
                 try:
                     pubs = [p.metrics for p in evidence_papers(self.session, self.run.id, unit_id)]
-                    values = compute_unit(pubs, ru.teacher_count)
+                    values = compute_unit(pubs, ru.publication_teacher_total)
                 except (ValueError, TypeError, KeyError, ArithmeticError):
                     pubs, broken = None, True
             self._units[unit_id] = _UnitData(unit, ru, pubs, values, broken)
@@ -232,6 +238,8 @@ class Explainer:
             return "Scopus 查無論文"
         if d.values.value[ind.id] is None:
             if ind.aggregate == "count":
+                if self.run.uses_teacher_years and d.ru.publication_teacher_total == 0:
+                    return "期間教師人年為 0"
                 return f"缺教師數（{teacher_text(d.ru)}）"
             return "SciVal 沒有回傳這項指標"
         return None
@@ -250,16 +258,18 @@ class Explainer:
         d = self._data(unit_id)
         res = self.results.get((unit_id, comparison, indicator_id))
         value_label = "師均" if ind.aggregate == "count" else ind.label
-        e = Explanation(title=f"{COLUMN_LABELS.get(column, value_label)}（{ind.label}）　{self.label(unit_id)}",
+        label = f"{self.run.publication_teacher_label} (B)" if column == "teachers" else COLUMN_LABELS.get(column, value_label)
+        e = Explanation(title=f"{label}（{ind.label}）　{self.label(unit_id)}",
                         where=(unit_id, comparison, indicator_id, column))
         missing = self._missing(d, ind)
         has_pubs = bool(d.pubs)
         papers = Drill("papers", unit_id, comparison, indicator_id, column, ind.field) if has_pubs else None
 
         if column == "teachers":
-            e.stored = d.ru.teacher_count if d.ru else None
+            e.stored = d.ru.publication_teacher_total if d.ru else None
             e.recomputed = self._teacher_recomputed(d.ru)
-            e.substituted = None if e.stored is None else f"{e.stored} 位"
+            unit_label = "人年" if self.run.uses_teacher_years else "位"
+            e.substituted = None if e.stored is None else f"{e.stored} {unit_label}"
             e.missing_reason = None if e.stored is not None else "缺教師數"
             e.sources = [Source("B", teacher_text(d.ru))] if d.ru else []
             e.drill = Drill("teachers", unit_id, comparison, indicator_id, column) if d.ru else None
@@ -293,6 +303,8 @@ class Explainer:
             a_text = f"{a} 篇（共 {n} 篇）" if ind.field else f"{n} 篇"
             a_source = Source("A", f"{ind.label} {a_text}")
             if column == "raw":
+                if has_pubs:
+                    e.missing_reason = None
                 e.formula = "符合條件的論文篇數" if ind.field else "Scopus 查詢到的論文篇數"
                 e.substituted = a_text
                 e.stored, e.recomputed = res.raw if res else None, d.values.raw[ind.id]
@@ -300,7 +312,7 @@ class Explainer:
             else:
                 e.formula = "A ÷ B"
                 v = d.values.value[ind.id]
-                e.substituted = (f"{a} ÷ {d.ru.teacher_count} = {_num(v)}"
+                e.substituted = (f"{a} ÷ {d.ru.publication_teacher_total} = {_num(v)}"
                                  if v is not None else None)
                 e.stored, e.recomputed = res.value if res else None, v
                 e.sources = [a_source, Source("B", teacher_text(d.ru)), rule, *self._common_sources(d)]
@@ -338,10 +350,10 @@ class Explainer:
             return None
         if not ru.teacher_detail_json:
             return ru.teacher_count
-        d = json.loads(ru.teacher_detail_json)
-        if d.get("override"):
-            return d["override"]["count"]
-        return sum(r["value"] for r in d["rows"]) if d["rows"] else None
+        details = ru.publication_teacher_details or [json.loads(ru.teacher_detail_json)]
+        counts = [d["override"]["count"] if d.get("override") else
+                  (sum(r["value"] for r in d["rows"]) if d["rows"] else None) for d in details]
+        return None if None in counts else sum(counts)
 
     def mismatches(self) -> list[Explanation]:
         """整次分析中重算值與存檔值不符的格子。"""

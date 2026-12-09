@@ -37,6 +37,13 @@ class IndicatorTable:
     key: str
     rows: list[Row]
 
+    @property
+    def ranking_coverage(self) -> str:
+        ranked = sum(row.rank is not None for row in self.rows)
+        if BY_ID[self.indicator_id].aggregate == "count" and ranked < len(self.rows):
+            return f"{ranked}／{len(self.rows)} 參與排名"
+        return ""
+
 
 @dataclass
 class SummaryRow:
@@ -45,6 +52,13 @@ class SummaryRow:
     group_size: int
     ranks: dict[str, int | None]
     explain: dict[str, Explanation] = field(default_factory=dict)  # 指標 → 名次的來源說明
+    coverage: dict[str, str] = field(default_factory=dict)
+
+    def rank_label(self, indicator_id: str) -> str:
+        value = self.ranks[indicator_id]
+        label = "待確認" if value is None else f"#{value}"
+        coverage = self.coverage.get(indicator_id)
+        return f"{label}（{coverage} 參與）" if coverage else label
 
 
 def fmt(value: Decimal | None) -> str:
@@ -86,8 +100,8 @@ def indicator_table(session: Session, run_id: int, comparison: str, key: str, in
         rows.append(Row(
             unit_id=uid, label=unit_label(unit, comparison), is_ncu=is_ncu(unit.school),
             raw=res.raw if res else None,
-            teachers=ru.teacher_count if ru else None,
-            teacher_manual=bool(ru and ru.teacher_source.startswith("manual")),
+            teachers=ru.publication_teacher_total if ru else None,
+            teacher_manual=bool(ru and ru.publication_teacher_manual),
             value=res.value if res else None, rank=res.rank if res else None,
             explain={c: explainer.cell(uid, comparison, indicator_id, c) for c in columns} if explainer else {}))
     sort_values = {u: r.value for u, r in (results(sort_by) if sort_by else own).items()}
@@ -99,6 +113,20 @@ def summary_table(session: Session, run_id: int, college: str,
     """學院各系所在各指標的名次（範例第 4 頁）：每個系所一列對標、一列院內。"""
     run = session.get(Run, run_id)
     groups = explainer.groups if explainer else run_groups(session, run)
+    results = explainer.results if explainer else {
+        (r.unit_id, r.comparison, r.indicator_id): r
+        for r in session.scalars(select(Result).where(Result.run_id == run_id))
+    }
+    ranks = {key: result.rank for key, result in results.items()}
+    coverage_by_group = {}
+    for group in groups:
+        coverage = {}
+        for ind in SUMMARY_INDICATORS:
+            if BY_ID[ind].aggregate == "count":
+                ranked = sum(ranks.get((uid, group.comparison, ind)) is not None for uid in group.unit_ids)
+                if ranked < len(group.unit_ids):
+                    coverage[ind] = f"{ranked}／{len(group.unit_ids)}"
+        coverage_by_group[group.comparison, group.key] = coverage
     ncu_units = [u for u in units_of(session, run.mapping_version_id)
                  if is_ncu(u.school) and u.ncu_college == college]
     rows = []
@@ -107,10 +135,8 @@ def summary_table(session: Session, run_id: int, college: str,
             group = next((g for g in groups if g.comparison == comparison and g.key == key), None)
             if group is None:
                 continue
-            ranks = {r.indicator_id: r.rank for r in session.scalars(select(Result).where(
-                Result.run_id == run_id, Result.unit_id == unit.id, Result.comparison == comparison))}
             rows.append(SummaryRow(unit.ncu_dept, comparison, len(group.unit_ids),
-                                   {i: ranks.get(i) for i in SUMMARY_INDICATORS},
+                                   {i: ranks.get((unit.id, comparison, i)) for i in SUMMARY_INDICATORS},
                                    {i: explainer.cell(unit.id, comparison, i, "rank") for i in SUMMARY_INDICATORS}
-                                   if explainer else {}))
+                                   if explainer else {}, coverage_by_group[comparison, key]))
     return rows

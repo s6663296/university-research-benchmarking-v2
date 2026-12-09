@@ -63,6 +63,17 @@ a { color: var(--primary); }
   .recent-list { overflow-y: visible; }
 }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1rem; margin-bottom: 1rem; }
+.run-period { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.run-period input[type=number] { width: 5.5em; font-variant-numeric: tabular-nums; }
+.year-strip { display: flex; flex-wrap: wrap; gap: 3px; list-style: none; margin: 0 0 0 1rem; padding: 0; }
+.year-strip li { min-width: 2.6rem; padding: .2rem .45rem; border: 1px solid transparent; border-radius: 3px;
+  background: var(--subtle); color: var(--muted); font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+.year-strip li.missing { border: 1px dashed var(--warn-line); background: var(--warn-soft); }
+.year-strip li.missing a { color: var(--warn); font-weight: 600; text-decoration: none; }
+.year-strip li.missing a:hover { text-decoration: underline; }
+.run-period-missing { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; margin-bottom: 0; }
+.run-period-missing[hidden], .year-strip[hidden] { display: none; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; }
 .table-view { width: 100%; max-width: 100%; }
 .table-scroll { max-width: 100%; overflow-x: auto; margin: .4rem 0 1rem; }
 .table-toolbar { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; font-size: 13px; }

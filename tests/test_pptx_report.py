@@ -40,7 +40,7 @@ async def test_ncu_row_red_and_values(session, done_run, tmp_path):
     p = build(session, done_run, tmp_path)
     t = tables_on(p.slides[4])[0]                   # Top1% 對標表
     rows = [[c.text for c in r.cells] for r in t.rows]
-    assert rows[0] == ["單位", "5年篇數\n(A)", "單年教師數\n(B)", "師均\n(A/B)"]
+    assert rows[0] == ["單位", "5年篇數\n(A)", "教師人年\n(B)", "師均（篇／人年）\n(A/B)"]
     ncu = next(r for r in t.rows if r.cells[0].text == "資訊管理學系\n中央")
     colors = {run.font.color.rgb for c in ncu.cells for para in c.text_frame.paragraphs for run in para.runs}
     assert colors == {RED}

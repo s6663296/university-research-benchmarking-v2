@@ -110,8 +110,11 @@ def detect(session: Session, run_id: int, threshold: float) -> list[Anomaly]:
                 if missing:   # 列出 Scopus ID，方便到 Scopus 核對
                     ids = "、".join(missing[:MISSING_IDS_SHOWN]) + (" 等" if len(missing) > MISSING_IDS_SHOWN else "")
                     add(ru, "scival_missing", f"Scopus {ru.eid_count} 篇中有 {len(missing)} 篇 SciVal 沒有回傳指標（{ids}）")
-        if not ru.teacher_count:
-            add(ru, "missing_teacher", "缺教師數，師均顯示待確認；可到「教師數」頁修改後重新建立分析")
+        teachers = ru.publication_teacher_total
+        if teachers is None or (teachers == 0 and not run.uses_teacher_years):
+            missing_years = [str(d["academic_year"]) for d in ru.publication_teacher_details if d["count"] is None]
+            reason = f"缺 {'、'.join(missing_years)} 學年度教師數" if missing_years else "缺教師數或教師數為 0"
+            add(ru, "missing_teacher", f"{reason}，師均顯示待確認；補齊教師數後可重新建立分析")
     return found
 
 

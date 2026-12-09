@@ -27,6 +27,7 @@ class RunConfig:
     dept_schools: tuple[tuple[str, tuple[str, ...]], ...] = ()
     # 院內比較納入的系所：((學院, (系所, ...)), ...)；沒有設定的學院納入全部系所（舊分析都沒有這項）
     college_depts: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    allow_missing_teacher_years: bool = False
 
     @property
     def years(self) -> int:
@@ -47,6 +48,7 @@ class RunConfig:
             "teacher_column": self.teacher_column, "force_refresh": self.force_refresh,
             "dept_schools": {d: list(v) for d, v in self.dept_schools},
             "college_depts": {c: list(v) for c, v in self.college_depts},
+            "allow_missing_teacher_years": self.allow_missing_teacher_years,
         }, ensure_ascii=False)
 
     @classmethod
@@ -57,7 +59,8 @@ class RunConfig:
                    custom_unit_ids=tuple(d["custom_unit_ids"]), academic_year=d["academic_year"],
                    teacher_column=d["teacher_column"], force_refresh=d.get("force_refresh", True),
                    dept_schools=tuple((k, tuple(v)) for k, v in (d.get("dept_schools") or {}).items()),
-                   college_depts=tuple((k, tuple(v)) for k, v in (d.get("college_depts") or {}).items()))
+                   college_depts=tuple((k, tuple(v)) for k, v in (d.get("college_depts") or {}).items()),
+                   allow_missing_teacher_years=d.get("allow_missing_teacher_years", False))
 
 
 @dataclass(frozen=True)

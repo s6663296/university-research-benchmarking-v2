@@ -91,7 +91,7 @@ def cfg():
 
 def test_run_blocked_until_overlapping_schools_have_codes(session):
     v, _ = import_mapping(session, "m.xlsx", overlap_mapping())
-    imp = import_moe(session, "moe.xlsx", sample_moe())
+    imp = import_moe(session, "moe.xlsx", sample_moe(range(110, 115)))
     auto_link(session, v.id, imp.id)
     assert schools_needing_af_id(session) == [NTU, NTUST]
     with pytest.raises(ValueError, match="Scopus 機構代碼"):

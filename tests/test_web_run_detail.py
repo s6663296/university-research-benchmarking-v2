@@ -1,12 +1,14 @@
 from sqlalchemy import select
 
 from app.db.models import Anomaly, RunUnit, Unit
+from tests.run_helpers import remove_publication_teacher_year
 
 
 def test_detail_page_marks_ncu(client, web_done_run):
     text = client.get(f"/runs/{web_done_run}", params={"ind": "total"}).text
     assert 'class="ncu"' in text and "資訊管理學系-中央" in text and "對標學校比較" in text
     assert "管理學院內系所比較" in text
+    assert "教師人年" in text and "篇／人年" in text
 
 
 def test_detail_page_summary(client, web_done_run):
@@ -19,11 +21,12 @@ def test_missing_teacher_shows_pending(client, web_done_run):
     with client.app.state.session_factory() as s:
         ru = s.scalars(select(RunUnit).join(Unit, Unit.id == RunUnit.unit_id)
                        .where(RunUnit.run_id == web_done_run, Unit.school == "台大")).one()
-        ru.teacher_count = None
+        remove_publication_teacher_year(ru)
         s.commit()
         recompute(s, web_done_run)
     text = client.get(f"/runs/{web_done_run}", params={"ind": "total"}).text
     assert "待確認" in text
+    assert "2／3 參與排名" in text
     assert "缺教師數" in client.get(f"/runs/{web_done_run}", params={"ind": "anomalies"}).text
 
 

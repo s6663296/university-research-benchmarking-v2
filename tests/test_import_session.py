@@ -78,9 +78,10 @@ def test_different_teacher_file_after_restart_is_a_new_import(session):
 
 
 def test_same_funding_file_comes_back(session):
-    first, _ = import_funding(session, "f.xlsx", sample_funding())
+    data = sample_funding()
+    first, _ = import_funding(session, "f.xlsx", data)
     retire_current_imports(session)
-    again, _ = import_funding(session, "f2.xlsx", sample_funding())
+    again, _ = import_funding(session, "f2.xlsx", data)
     assert again.id == first.id and [i.id for i in imports(session)] == [first.id]
     assert count(session, FundingImport) == 1
 
@@ -188,7 +189,7 @@ def missing_funding(tmp_path):
     s = Settings(_env_file=None, elsevier_api_key="testkey", data_dir=tmp_path, env_path=tmp_path / ".env")
     with TestClient(create_app(s)) as c:
         c.post("/mapping", files={"file": ("m.xlsx", sample_mapping(), XLSX)})
-        c.post("/teachers/import", files={"file": ("moe.xlsx", sample_moe(), XLSX)})
+        c.post("/teachers/import", files={"file": ("moe.xlsx", sample_moe(range(110, 115)), XLSX)})
         yield c
 
 

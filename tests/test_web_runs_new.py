@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app.config import Settings
-from app.db.models import Run, RunUnit
+from app.db.models import Result, Run, RunUnit
 from app.db.settings_store import set_setting
 from app.main import create_app
 from tests.elsevier_fixtures import SCOPUS_URL
@@ -29,7 +29,7 @@ def seeded(tmp_path):
         with c.app.state.session_factory() as session:   # 模擬伺服器不限速；預設每秒 3 次會讓逐篇查參考文獻超過等待時間
             set_setting(session, "rate_per_sec", 1000.0)
         c.post("/mapping", files={"file": ("m.xlsx", sample_mapping(), XLSX)})
-        c.post("/teachers/import", files={"file": ("moe.xlsx", sample_moe(), XLSX)})
+        c.post("/teachers/import", files={"file": ("moe.xlsx", sample_moe(range(110, 115)), XLSX)})
         c.post("/funding/import", files={"file": ("f.xlsx", sample_funding(), XLSX)})
         yield c
 
@@ -65,6 +65,8 @@ def checked(text: str, value: str) -> bool:
 def test_new_run_defaults(seeded):
     text = seeded.get("/runs/new").text
     assert 'name="year_from" value="2021"' in text and 'name="year_to" value="2025"' in text
+    strip = text.split('<ol id="teacher-years"', 1)[1].split("</ol>", 1)[0]
+    assert strip.count("<li>") == 5 and "missing" not in strip and "<li>110</li>" in strip
     # 對標學校表格：每個系所在 mapping 有對應的學校才有勾選框，預設全部勾選
     assert checked(text, "資訊管理學系::台大") and checked(text, "資訊管理學系::政治")
     assert checked(text, "財務金融學系::台大") and 'value="財務金融學系::政治"' not in text
@@ -77,6 +79,36 @@ def test_new_run_omits_connection_panel_and_reuse_link(seeded):
     assert 'API 連線狀態' not in text
     assert '沿用上一版設定' not in text
     assert 'name="year_from"' in text
+
+
+def test_new_run_marks_period_without_imported_teacher_years(seeded, monkeypatch):
+    monkeypatch.setattr("app.web.routes.runs.default_period", lambda today: (2021, 2024))
+    seeded.post("/teachers/import", files={"file": ("114.xlsx", sample_moe((114,)), XLSX)})
+    text = seeded.get("/runs/new").text
+    strip = text.split('<ol id="teacher-years"', 1)[1].split("</ol>", 1)[0]
+    assert strip.count('class="missing"') == 4 and "<li>" not in strip
+    assert 'id="teacher-year-options" class="notice run-period-missing">' in text
+
+
+def test_missing_teacher_years_require_explicit_confirmation_before_api(seeded, respx_mock):
+    seeded.post("/teachers/import", files={"file": ("114.xlsx", sample_moe((114,)), XLSX)})
+    FakeElsevier().install(respx_mock)
+    response = seeded.post("/runs", data=FORM, follow_redirects=False)
+    assert response.status_code == 400
+    assert "110、111、112、113 學年度教師數尚未匯入" in response.text
+    assert 'href="/teachers">補匯教師數</a>' in response.text
+    assert len(respx_mock.calls) == 0 and run_count(seeded) == 0
+
+    response = seeded.post("/runs", data={**FORM, "allow_missing_teacher_years": "1"}, follow_redirects=False)
+    assert response.status_code == 303
+    run_id = latest_run_id(seeded)
+    assert wait_done(seeded, run_id) == "done"
+    with seeded.app.state.session_factory() as session:
+        results = session.scalars(select(Result).where(Result.run_id == run_id)).all()
+    counts = [r for r in results if r.indicator_id == "total"]
+    assert any(r.raw and r.raw > 0 for r in counts)
+    assert all(r.value is None and r.rank is None for r in counts)
+    assert any(r.indicator_id == "fwci" and r.value is not None for r in results)
 
 
 def run_queries(client, run_id):
