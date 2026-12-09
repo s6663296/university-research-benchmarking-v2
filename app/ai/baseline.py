@@ -13,13 +13,14 @@ def _has_dept(run: Run, dept: str) -> bool:
 
 
 def auto_baseline(session: Session, run: Run, dept: str) -> Run | None:
-    """同系所、年數相同、期間較早的已完成分析中，期間最晚者；同期間取最後完成（id 最大）。
-    年數不同時篇數類指標（期間總篇數）沒有可比性，自動不挑；承辦人仍可在下拉選單手動選。"""
+    """同系所、年數與師均分母都相同、期間較早的已完成分析中，期間最晚者；同期間取最後完成（id 最大）。
+    年數不同（篇數是期間總和）或分母不同（教師人年與單年教師數）時師均沒有可比性，自動不挑；
+    承辦人仍可在下拉選單手動選。"""
     rows = session.scalars(
         select(Run).where(Run.status == "done", Run.id != run.id, Run.period_to < run.period_to,
                           Run.period_to - Run.period_from == run.period_to - run.period_from)
         .order_by(Run.period_to.desc(), Run.id.desc())).all()
-    return next((r for r in rows if _has_dept(r, dept)), None)
+    return next((r for r in rows if r.uses_teacher_years == run.uses_teacher_years and _has_dept(r, dept)), None)
 
 
 def baseline_for(session: Session, run: Run, dept: str) -> Run | None:

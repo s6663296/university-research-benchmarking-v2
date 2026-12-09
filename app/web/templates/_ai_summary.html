@@ -3,8 +3,8 @@
     <label for="ai-baseline">比較基準</label>
     <select id="ai-baseline" name="baseline" onchange="this.form.requestSubmit()"
       title="更換後，既有總結會變成過時，需重新產生">
-      <option value="">自動（上一期，同年數）</option>
-      {% for r in baseline_options %}<option value="{{ r.id }}"{% if run.ai_baseline_run_id == r.id %} selected{% endif %}>分析 #{{ run_no(r) }}（{{ r.period_from }}–{{ r.period_to }}，{{ r.created_at.strftime('%Y/%m/%d %H:%M') }}{% if r.period_to - r.period_from != run.period_to - run.period_from %}，年數不同{% endif %}）</option>{% endfor %}
+      <option value="">自動（上一期，同年數、同師均分母）</option>
+      {% for r in baseline_options %}<option value="{{ r.id }}"{% if run.ai_baseline_run_id == r.id %} selected{% endif %}>分析 #{{ run_no(r) }}（{{ r.period_from }}–{{ r.period_to }}，{{ r.created_at.strftime('%Y/%m/%d %H:%M') }}{% if r.period_to - r.period_from != run.period_to - run.period_from %}，年數不同{% endif %}{% if r.uses_teacher_years != run.uses_teacher_years %}，師均分母不同{% endif %}）</option>{% endfor %}
     </select>
     <noscript><button type="submit" class="secondary">套用</button></noscript>
   </form>

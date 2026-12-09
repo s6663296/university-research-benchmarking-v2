@@ -119,3 +119,34 @@ def test_override_may_use_different_length(session):
     cur = mk(session, (2021, 2025))
     cur.ai_baseline_run_id = two.id    # 承辦人手動選的仍然照用，由「計算基準不同」提醒
     assert baseline_for(session, cur, DEPT).id == two.id
+
+
+def legacy(run):
+    """改成舊分析：師均分母用單年教師數。"""
+    scope = json.loads(run.scope_json)
+    scope.pop("publication_teacher_years", None)
+    run.scope_json = json.dumps(scope)
+    return run
+
+
+def test_auto_skips_runs_with_different_denominator(session):
+    seed(session)
+    same = mk(session, (2019, 2023))
+    legacy(mk(session, (2020, 2024)))   # 期間較近，但分母是單年教師數：自動不挑
+    cur = mk(session, (2021, 2025))
+    assert auto_baseline(session, cur, DEPT).id == same.id
+
+
+def test_auto_gives_none_when_only_different_denominator(session):
+    seed(session)
+    legacy(mk(session, (2020, 2024)))
+    cur = mk(session, (2021, 2025))
+    assert auto_baseline(session, cur, DEPT) is None
+
+
+def test_override_may_use_different_denominator(session):
+    seed(session)
+    old = legacy(mk(session, (2020, 2024)))
+    cur = mk(session, (2021, 2025))
+    cur.ai_baseline_run_id = old.id     # 手動選的照用，由「計算基準不同」提醒
+    assert baseline_for(session, cur, DEPT).id == old.id

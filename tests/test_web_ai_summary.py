@@ -49,7 +49,7 @@ def college_of(client, run_id):
 def test_ai_tab_lists_targets(client, run_id):
     html = client.get(f"/runs/{run_id}?ind=ai").text
     assert DEPT in html and "管理學院" in html and ">全部產生<" in html
-    assert "自動（上一期，同年數）" in html
+    assert "自動（上一期，同年數、同師均分母）" in html
 
 
 def test_generate_then_download_has_ai_page(client, run_id):
@@ -614,7 +614,7 @@ def test_baseline_options_mark_different_length(client, run_id):
     options = [o for o in select_html.split("<option")[1:] if 'value=""' not in o]
     assert len(options) == 2
     assert sum("年數不同" in o for o in options) == 1
-    assert "自動（上一期，同年數）" in select_html
+    assert "自動（上一期，同年數、同師均分母）" in select_html
 
 
 def test_college_compare_heading_shows_baseline_years(client, run_id):
@@ -641,3 +641,20 @@ def test_compare_section_hidden_without_baseline(client, run_id):
         slide = client.get(f"/runs/{run_id}?ind=ai&sel={sel_}").text.split('class="ai-slide"')[1].split('class="ai-actions"')[0]
         assert 'class="ai-sub"' not in slide, sel_
         assert slide.count("無前期資料可比較") == 1, sel_
+
+
+def test_baseline_options_mark_different_denominator(client, run_id):
+    import json
+    factory = client.app.state.session_factory
+    with factory() as s:
+        run = s.get(Run, run_id)
+        other = Run(**{c.name: getattr(run, c.name) for c in Run.__table__.columns if c.name not in ("id", "uid")})
+        other.period_from, other.period_to = run.period_from - 1, run.period_to - 1
+        scope = json.loads(other.scope_json)
+        scope["publication_teacher_years"] = not run.uses_teacher_years
+        other.scope_json = json.dumps(scope)
+        s.add(other)
+        s.commit()
+    select_html = client.get(f"/runs/{run_id}?ind=ai").text.split('id="ai-baseline"')[1].split("</select>")[0]
+    option = [o for o in select_html.split("<option")[1:] if 'value=""' not in o][0]
+    assert "師均分母不同" in option and "年數不同" not in option
