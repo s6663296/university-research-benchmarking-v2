@@ -433,6 +433,7 @@ tr.ev-me td { background: var(--primary-soft); font-weight: 600; }
 .ai-points li + li { margin-top: .35rem; }
 .ai-points li::marker { color: var(--slide-accent); }
 .ai-sub { color: var(--slide-title); font-size: 1rem; margin: 1.4rem 0 0; }
+.ai-sub-base { color: var(--muted); font-size: 13px; font-weight: normal; margin-left: .8rem; }
 .ai-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.4rem; margin-top: 1rem; }
 .ai-col-head { margin: 0; padding: .35rem .7rem; font-size: 1rem; color: #fff; border-radius: 3px; }
 .ai-col-a .ai-col-head { background: #c99700; }  /* 研發處簡報：左欄黃 */

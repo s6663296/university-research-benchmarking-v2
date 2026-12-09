@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.ai import chart_images, charts as ai_charts, service
 from app.reports.emphasis import emphasis, strip_bullet
-from app.ai.baseline import baseline_choices, baseline_for, basis_differences
+from app.ai.baseline import baseline_choices, baseline_for
+from app.ai.inputs import college_depts
 from app.db.models import AiChartNote, AiSummary, Run
 from app.funding.service import run_colleges
 from app.reports.college_report import CollegeReportBuilder, build_college_report, college_report_filename
@@ -72,7 +73,7 @@ def ai_context(session: Session, run: Run, sel: str = "", view: str = "") -> dic
         kind, key = current["kind"], current["key"]
         current["title"] = f"{key}全院總結" if kind == "college" else f"{key}總結與建議"
         current["base"] = baseline_for(session, run, key) if kind == "dept" else None
-        current["diffs"] = basis_differences(run, current["base"], key) if current["base"] else []
+        current["base_periods"] = _base_periods(session, run, kind, key, current["base"])
         row = current["row"]
         for field in ("summary", "challenges", "comparison", "rival_changes"):
             current[field] = bullets(getattr(row, field) if row else None)
@@ -81,6 +82,15 @@ def ai_context(session: Session, run: Run, sel: str = "", view: str = "") -> dic
             current["charts"] = charts_context(session, run, key)
     return dict(ai_rows=rows, ai_current=current, ai_stale_text=STALE_TEXT,
                 baseline_options=baseline_choices(session, run), ai_refine_limit=MAX_REFINEMENT_LENGTH)
+
+
+def _base_periods(session: Session, run: Run, kind: str, key: str, base: Run | None) -> list[str]:
+    """「與前期比較」旁標的前期年份。全院總結由各系所自己的前期組成（自動模式下可能不只一個期間）。"""
+    if kind == "dept":
+        bases = [base] if base else []
+    else:
+        bases = [b for d in college_depts(session, run, key) if (b := baseline_for(session, run, d))]
+    return list(dict.fromkeys(f"{b.period_from}–{b.period_to}" for b in bases))
 
 
 def charts_context(session: Session, run: Run, dept: str) -> dict:

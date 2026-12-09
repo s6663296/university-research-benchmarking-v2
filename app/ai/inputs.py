@@ -202,10 +202,15 @@ def dept_input(session: Session, run: Run, dept: str) -> dict:
             "前期": _previous(session, run, base, dept, college) if base else None}
 
 
-def college_input(session: Session, run: Run, college: str) -> dict:
+def college_depts(session: Session, run: Run, college: str) -> list[str]:
+    """這次分析裡屬於該學院的中大系所（依 mapping 順序）。"""
     scope = set(RunConfig.from_json(run.scope_json).ncu_depts)
-    names = list(dict.fromkeys(u.ncu_dept for u in units_of(session, run.mapping_version_id)
-                               if is_ncu(u.school) and u.ncu_college == college and u.ncu_dept in scope))
+    return list(dict.fromkeys(u.ncu_dept for u in units_of(session, run.mapping_version_id)
+                              if is_ncu(u.school) and u.ncu_college == college and u.ncu_dept in scope))
+
+
+def college_input(session: Session, run: Run, college: str) -> dict:
+    names = college_depts(session, run, college)
     top_level = {"學院", "期間", "教師數學年度"}
     table = funding_table(session, run, college)
     funding = None if not table.has_data else {

@@ -96,3 +96,26 @@ def test_choices_leave_out_same_period_reruns(session):
     mk(session, (2021, 2025))          # 同期間重跑，不能當前期
     cur = mk(session, (2021, 2025))
     assert [r.id for r in baseline_choices(session, cur)] == [older.id]
+
+
+def test_auto_skips_runs_of_different_length(session):
+    seed(session)
+    five = mk(session, (2019, 2023))
+    mk(session, (2023, 2024))          # 結束年較晚，但只有 2 年：自動不挑
+    cur = mk(session, (2021, 2025))
+    assert auto_baseline(session, cur, DEPT).id == five.id
+
+
+def test_auto_gives_none_when_only_different_length(session):
+    seed(session)
+    mk(session, (2023, 2024))
+    cur = mk(session, (2021, 2025))
+    assert auto_baseline(session, cur, DEPT) is None
+
+
+def test_override_may_use_different_length(session):
+    seed(session)
+    two = mk(session, (2023, 2024))
+    cur = mk(session, (2021, 2025))
+    cur.ai_baseline_run_id = two.id    # 承辦人手動選的仍然照用，由「計算基準不同」提醒
+    assert baseline_for(session, cur, DEPT).id == two.id
