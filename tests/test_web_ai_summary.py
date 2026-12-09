@@ -49,7 +49,7 @@ def college_of(client, run_id):
 def test_ai_tab_lists_targets(client, run_id):
     html = client.get(f"/runs/{run_id}?ind=ai").text
     assert DEPT in html and "管理學院" in html and ">全部產生<" in html
-    assert "自動（上一期）" in html
+    assert "自動（上一期，同年數）" in html
 
 
 def test_generate_then_download_has_ai_page(client, run_id):
@@ -180,7 +180,7 @@ def test_ai_tab_is_list_and_preview(client, run_id):
     html = client.get(f"/runs/{run_id}?ind=ai&{sel('dept', DEPT)}").text
     assert f"{DEPT}總結與建議" in html and 'class="ai-slide"' in html
     assert '<li>' in html.split('class="ai-slide"')[1]          # 條列顯示，不是文字框
-    assert '<p class="ai-note">※本頁由 AI 依系統數據統整</p>' in html      # 與簡報相同的註記
+    assert "※本頁由 AI 依系統數據統整" not in html.split('class="ai-slide"')[1].split('class="ai-actions"')[0]  # 網頁不放 AI 註記
     assert 'id="ai-edit"' in html and "hidden" in html.split('id="ai-edit"')[1][:40]   # 編輯框預設收起
 
 
@@ -581,3 +581,53 @@ def test_preview_shows_picture_pages(client, run_id):
         prs = ReportBuilder(s, run_id, DEPT).compose()
     last = deck_preview(prs)[-1]
     assert any(i["kind"] == "image" and i["src"].startswith("data:image/png;base64,") for i in last.items)
+
+
+def test_baseline_period_sits_beside_compare_heading(client, run_id):
+    factory = client.app.state.session_factory
+    with factory() as s:
+        run = s.get(Run, run_id)
+        other = Run(**{c.name: getattr(run, c.name) for c in Run.__table__.columns if c.name not in ("id", "uid")})
+        other.period_from, other.period_to = run.period_from - 1, run.period_to - 1
+        s.add(other)
+        s.commit()
+        period = f"{other.period_from}–{other.period_to}"
+    generate(client, run_id)
+    slide = client.get(f"/runs/{run_id}?ind=ai&sel=dept:{DEPT}").text.split('class="ai-slide"')[1].split('class="ai-actions"')[0]
+    top, compare = slide.split('class="ai-sub"')
+    heading = compare.split("</h3>")[0]
+    assert f"前期：{period}" in heading and "分析 #" not in heading and "計算基準" not in heading   # 只寫年份
+    assert period not in top                                # 大標題下不再重複
+
+
+def test_baseline_options_mark_different_length(client, run_id):
+    factory = client.app.state.session_factory
+    with factory() as s:
+        run = s.get(Run, run_id)
+        for shift, years in ((1, 0), (1, 2)):   # 同年數的前一期、少 2 年的前一期
+            other = Run(**{c.name: getattr(run, c.name) for c in Run.__table__.columns if c.name not in ("id", "uid")})
+            other.period_from, other.period_to = run.period_from - shift + years, run.period_to - shift
+            s.add(other)
+        s.commit()
+    html = client.get(f"/runs/{run_id}?ind=ai").text
+    select_html = html.split('id="ai-baseline"')[1].split("</select>")[0]
+    options = [o for o in select_html.split("<option")[1:] if 'value=""' not in o]
+    assert len(options) == 2
+    assert sum("年數不同" in o for o in options) == 1
+    assert "自動（上一期，同年數）" in select_html
+
+
+def test_college_compare_heading_shows_baseline_years(client, run_id):
+    factory = client.app.state.session_factory
+    with factory() as s:
+        run = s.get(Run, run_id)
+        other = Run(**{c.name: getattr(run, c.name) for c in Run.__table__.columns if c.name not in ("id", "uid")})
+        other.period_from, other.period_to = run.period_from - 1, run.period_to - 1
+        s.add(other)
+        s.commit()
+        period = f"{other.period_from}–{other.period_to}"
+    generate(client, run_id)
+    college = college_of(client, run_id)
+    slide = client.get(f"/runs/{run_id}?ind=ai&sel=college:{college}").text.split('class="ai-slide"')[1]
+    heading = slide.split('class="ai-sub"')[1].split("</h3>")[0]
+    assert f"前期：{period}" in heading

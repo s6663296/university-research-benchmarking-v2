@@ -3,8 +3,8 @@
     <label for="ai-baseline">比較基準</label>
     <select id="ai-baseline" name="baseline" onchange="this.form.requestSubmit()"
       title="更換後，既有總結會變成過時，需重新產生">
-      <option value="">自動（上一期）</option>
-      {% for r in baseline_options %}<option value="{{ r.id }}"{% if run.ai_baseline_run_id == r.id %} selected{% endif %}>分析 #{{ run_no(r) }}（{{ r.period_from }}–{{ r.period_to }}，{{ r.created_at.strftime('%Y/%m/%d %H:%M') }}）</option>{% endfor %}
+      <option value="">自動（上一期，同年數）</option>
+      {% for r in baseline_options %}<option value="{{ r.id }}"{% if run.ai_baseline_run_id == r.id %} selected{% endif %}>分析 #{{ run_no(r) }}（{{ r.period_from }}–{{ r.period_to }}，{{ r.created_at.strftime('%Y/%m/%d %H:%M') }}{% if r.period_to - r.period_from != run.period_to - run.period_from %}，年數不同{% endif %}）</option>{% endfor %}
     </select>
     <noscript><button type="submit" class="secondary">套用</button></noscript>
   </form>
@@ -102,11 +102,9 @@
 
     <div class="ai-slide">
       <h2 class="ai-title">{{ c.title }}</h2>
-      {% if c.kind == "dept" %}
-      <p class="ai-meta">
-        {% if c.base %}比較前期：分析 #{{ run_no(c.base) }}（{{ c.base.period_from }}–{{ c.base.period_to }}）{% if c.diffs %}；計算基準不同：{{ c.diffs | join("、") }}{% endif %}
-        {% else %}無前期資料可比較{% endif %}
-      </p>
+      {% set show_compare = c.row and (c.comparison or c.rival_changes) and (c.kind == "college" or c.base) %}
+      {% if c.kind == "dept" and not show_compare %}{# 有比較段落時，前期年份寫在「與前期比較」旁 #}
+      <p class="ai-meta">{% if c.base_periods %}前期：{{ c.base_periods | join("、") }}{% else %}無前期資料可比較{% endif %}</p>
       {% endif %}
 
       {% macro points(items) %}<ul class="ai-points">{% for p in items %}<li>{% for text, red in p %}{% if red %}<strong class="ai-red">{{ text }}</strong>{% else %}{{ text }}{% endif %}{% endfor %}</li>{% endfor %}</ul>{% endmacro %}
@@ -115,14 +113,13 @@
         <div class="ai-col ai-col-a"><h3 class="ai-col-head">現況／優勢</h3>{{ points(c.summary) }}</div>
         {% if c.challenges %}<div class="ai-col ai-col-b"><h3 class="ai-col-head">挑戰／機會</h3>{{ points(c.challenges) }}</div>{% endif %}
       </div>
-      {% if (c.comparison or c.rival_changes) and (c.kind == "college" or c.base) %}{# 沒有前期時上方已註明，不重複 #}
-      <h3 class="ai-sub">與前期比較</h3>
+      {% if show_compare %}{# 沒有前期時上方已註明，不重複 #}
+      <h3 class="ai-sub">與前期比較<span class="ai-sub-base">{% if c.base_periods %}前期：{{ c.base_periods | join("、") }}{% else %}無前期資料{% endif %}</span></h3>
       <div class="ai-cols">
         {% if c.comparison %}<div class="ai-col ai-col-a"><h3 class="ai-col-head">{{ "本院變化" if c.kind == "college" else "本系所變化" }}</h3>{{ points(c.comparison) }}</div>{% endif %}
         {% if c.rival_changes %}<div class="ai-col ai-col-b"><h3 class="ai-col-head">競爭學校變化</h3>{{ points(c.rival_changes) }}</div>{% endif %}
       </div>
       {% endif %}
-      <p class="ai-note">{{ AI_NOTE }}</p>
       {% else %}
       <p class="ai-empty">尚未產生</p>
       {% endif %}

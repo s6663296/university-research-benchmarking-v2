@@ -24,6 +24,7 @@ class SummaryDraft:
     has_baseline: bool = False  # 有前期卻沒有比較說明時，報告不能寫「無前期資料可比較」
     challenges: str | None = None
     rival_changes: str | None = None
+    baseline_period: str | None = None  # 前期分析的期間（例如 2020-2024），比較頁標在標題下；前期已刪除時為 None
 
 
 class SummaryWriter(Protocol):
@@ -130,8 +131,10 @@ def fresh_text(session: Session, run: Run, kind: str, key: str) -> SummaryDraft 
     row = _row(session, run.id, kind, key)
     if row is None or not is_fresh(session, row):
         return None
+    base = session.get(Run, row.baseline_run_id) if row.baseline_run_id is not None else None
+    period = f"{base.period_from}-{base.period_to}" if base else None
     return SummaryDraft(row.summary, row.comparison, row.baseline_run_id is not None,
-                        row.challenges, row.rival_changes)
+                        row.challenges, row.rival_changes, period)
 
 
 def targets(session: Session, run: Run) -> list[tuple[str, str]]:

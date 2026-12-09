@@ -256,3 +256,18 @@ async def test_hidden_shapes_are_removed_from_deck(session, done_run):
             assert "indicator/notes" not in names and "indicator/formula" in names
             assert ("common/title" in names) == (ref.key != "fwci")
     assert all("indicator/notes" not in roles for roles in b.issues.values())
+
+
+async def test_compare_page_shows_baseline_period(session, done_run):
+    from dataclasses import replace
+    b = ReportBuilder(session, done_run.id, "資訊管理學系", replace(TWO_COL, baseline_period="2020-2024"))
+    prs = b.compose()
+    slide, ref = prs.slides[-1], b.page_refs[-1]
+    assert ref.key == "ai_compare" and ref.type == "ai_compare"
+    sub = _named(slide, "common/subtitle")
+    assert sub.text_frame.text == "前期：2020-2024"
+    heads = [s for s in slide.shapes if s.name in ("ai_compare/left_col", "ai_compare/right_col")]
+    assert heads and all(s.top >= sub.top + sub.height for s in heads)
+    # 第一頁（現況／優勢）不受影響
+    assert b.page_refs[-2].type == "ai_columns"
+    assert not any(s.name == "common/subtitle" for s in prs.slides[-2].shapes)
