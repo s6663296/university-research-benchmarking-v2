@@ -914,15 +914,15 @@ class DeckBuilder:
                   GRAY, align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
 
     def two_column_pages(self, title: str, kicker: str, left: tuple[str, str | None], right: tuple[str, str | None],
-                         key: str = "ai_summary"):
+                         key: str = "ai_summary", page_type: str = "ai_columns", subtitle: str = ""):
         """兩欄頁：(欄名, 每行一點的文字)。字級由大往小縮到兩欄都放得下，仍放不下就分頁（續）。"""
-        first = PageRef("ai_columns", key)
+        first = PageRef(page_type, key)
         cols = []
         for role, (head, text), color in (("left_col", left, YELLOW), ("right_col", right, BLUE)):
-            box = self._box(first, "ai_columns", role)
+            box = self._box(first, page_type, role)
             head_h = min(COL_HEAD_H, box.h)          # 框很矮時色塊不超出框
             body = Box(box.x, box.y + head_h + COL_BODY_GAP, box.w, max(box.h - head_h - COL_BODY_GAP, PT))
-            cols.append((f"ai_columns/{role}", head, _points(text), color, box._replace(h=head_h), body))
+            cols.append((f"{page_type}/{role}", head, _points(text), color, box._replace(h=head_h), body))
         scale = self.layout.scale("body")
         size, min_size = COL_MAX_PT * scale, COL_MIN_PT * scale
         while size > min_size and any(_points_height(pts, size, body.w) > body.h for _, _, pts, _, _, body in cols):
@@ -930,8 +930,8 @@ class DeckBuilder:
         size = max(size, min_size)
         chunks = [_chunk_points(pts, size, body.w, body.h) for _, _, pts, _, _, body in cols]
         for page in range(max(len(c) for c in chunks)):
-            ref = PageRef("ai_columns", key, page)
-            slide = self._slide(title + ("（續）" if page else ""), kicker, page=ref)
+            ref = PageRef(page_type, key, page)
+            slide = self._slide(title + ("（續）" if page else ""), kicker, subtitle, page=ref)
             index = len(self.prs.slides) - 1
             for (role, head, _, color, box, body), pages in zip(cols, chunks):
                 _rect(slide, box.x, box.y, box.w, box.h, color).name = role
@@ -942,7 +942,7 @@ class DeckBuilder:
                 if points:
                     _bullet_box(slide, points, body.x, body.y, body.w, body.h, size, color).name = role
                     self._issue(index, role, _points_height(points, size, body.w) <= body.h, size)
-            self._fitted_text(slide, "ai_columns/ai_note", AI_NOTE, self._box(ref, "ai_columns", "ai_note"), 11, 6.6,
+            self._fitted_text(slide, f"{page_type}/ai_note", AI_NOTE, self._box(ref, page_type, "ai_note"), 11, 6.6,
                               "body", anchor=MSO_ANCHOR.MIDDLE)
 
     def ai_pages(self, title: str, kicker: str, compare_kicker: str, self_head: str, draft: "SummaryDraft"):
@@ -958,8 +958,11 @@ class DeckBuilder:
         self.two_column_pages(title, kicker, ("現況／優勢", draft.summary), ("挑戰／機會", draft.challenges),
                               key="ai_summary")
         if draft.comparison or draft.rival_changes:
+            period = draft.baseline_period
             self.two_column_pages(f"{title}：與前期比較", compare_kicker, (self_head, draft.comparison),
-                                  ("競爭學校變化", draft.rival_changes), key="ai_compare")
+                                  ("競爭學校變化", draft.rival_changes), key="ai_compare",
+                                  page_type="ai_compare" if period else "ai_columns",
+                                  subtitle=f"前期：{period}" if period else "")
         elif no_prev:
             self.text_pages(f"{title}：與前期比較", compare_kicker, [("與前期比較", no_prev)],
                             SUMMARY_MAX_PT, SUMMARY_MIN_PT, key="text_compare")

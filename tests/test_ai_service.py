@@ -266,3 +266,15 @@ def test_legacy_default_tone_maps_to_new_default(session):
     assert get_setting(session, "ai_tone_prompt") == DEFAULT_TONE
     set_setting(session, "ai_tone_prompt", "自訂語氣")
     assert get_setting(session, "ai_tone_prompt") == "自訂語氣"
+
+
+async def test_fresh_text_gives_baseline_period(session, done_run):
+    row = service.generate(session, done_run, "dept", DEPT, FakeWriter(), DEFAULT_TONE, "m")
+    row.baseline_run_id = done_run.id
+    session.commit()
+    period = f"{done_run.period_from}-{done_run.period_to}"
+    assert service.fresh_text(session, done_run, "dept", DEPT).baseline_period == period
+    row.baseline_run_id = 99          # 前期分析已被刪除：不知道期間，但仍算有前期
+    session.commit()
+    draft = service.fresh_text(session, done_run, "dept", DEPT)
+    assert draft.has_baseline is True and draft.baseline_period is None

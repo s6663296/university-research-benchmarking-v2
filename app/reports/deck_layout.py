@@ -33,6 +33,9 @@ COL_BODY_GAP = 120000
 COL_BODY_Y = COL_HEAD_Y + COL_HEAD_H + COL_BODY_GAP
 AI_NOTE_H = 280000
 COL_BODY_H = FOOTER_RULE_Y - 60000 - AI_NOTE_H - COL_BODY_Y
+# 與前期比較頁：標題下多一行副標（前期期間），兩欄從副標下方開始
+CMP_HEAD_Y = SUB_Y + SUB_H + 40000
+CMP_COL_H = COL_HEAD_H + COL_BODY_GAP + COL_BODY_H - (CMP_HEAD_Y - COL_HEAD_Y)
 TEXT_TOP = SUB_Y + 100000                    # 文字頁內文起點
 BAR_NOTE_H = 380000                          # 直條圖頁：圖上方的排名指標說明（一行）
 BAR_CHART_Y = LABEL_Y + BAR_NOTE_H + 40000
@@ -82,6 +85,9 @@ _SPEC: dict[str, dict[str, tuple[str, Box]]] = {
                   "chart": ("table", Box(MARGIN, BAR_CHART_Y, CONTENT_W, BOTTOM - BAR_CHART_Y)), **_NOTES},
     "ai_columns": {"left_col": ("body", Box(LEFT_X, COL_HEAD_Y, HALF_W, _COL_H)),
                    "right_col": ("body", Box(RIGHT_X, COL_HEAD_Y, HALF_W, _COL_H)),
+                   "ai_note": ("body", Box(MARGIN, FOOTER_RULE_Y - 40000 - AI_NOTE_H, CONTENT_W, AI_NOTE_H))},
+    "ai_compare": {"left_col": ("body", Box(LEFT_X, CMP_HEAD_Y, HALF_W, CMP_COL_H)),
+                   "right_col": ("body", Box(RIGHT_X, CMP_HEAD_Y, HALF_W, CMP_COL_H)),
                    "ai_note": ("body", Box(MARGIN, FOOTER_RULE_Y - 40000 - AI_NOTE_H, CONTENT_W, AI_NOTE_H))},
     "text": {"body": ("body", Box(MARGIN, TEXT_TOP, CONTENT_W, FOOTER_RULE_Y - 100000 - TEXT_TOP))},
 }
