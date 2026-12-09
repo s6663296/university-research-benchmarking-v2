@@ -42,6 +42,18 @@ def test_fetch_panel_lists_years_and_source(client, respx_mock):
     assert f'href="{SOURCE_URL}"' in text
 
 
+def test_reopening_fetch_panel_refreshes_years_without_refreshing_during_poll(client, respx_mock):
+    updated_html = INDEX_HTML.replace("</select>", "<option>115</option></select>")
+    index = respx_mock.get(URL + "/Index").mock(side_effect=[
+        httpx.Response(200, text=INDEX_HTML), httpx.Response(200, text=updated_html),
+    ])
+    assert 'value="115"' not in client.get("/teachers/fetch").text
+    assert 'value="115"' not in client.get("/teachers/fetch?poll=1").text
+    assert index.call_count == 1
+    assert re.search(r'value="115"\s+checked', client.get("/teachers/fetch").text)
+    assert index.call_count == 2
+
+
 def test_fetch_panel_offline(client, respx_mock):
     respx_mock.get(URL + "/Index").mock(side_effect=httpx.ConnectError("x"))
     assert "無法從教育部網站取得學年度清單" in client.get("/teachers/fetch").text

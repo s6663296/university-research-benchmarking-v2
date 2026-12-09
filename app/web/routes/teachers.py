@@ -62,7 +62,7 @@ def _fetch_panel(request: Request, years: list[int], error: str | None = None, p
 @router.get("/teachers/fetch")
 async def fetch_panel(request: Request, poll: bool = False):
     try:
-        years = await request.app.state.moe_fetcher.available_years()
+        years = await request.app.state.moe_fetcher.available_years(refresh=not poll)
     except (MoeFetchError, httpx.HTTPError):
         return _fetch_panel(request, [], error="無法從教育部網站取得學年度清單，請稍後重新整理")
     return _fetch_panel(request, years, poll=poll)
