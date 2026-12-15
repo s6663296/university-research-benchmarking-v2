@@ -119,6 +119,50 @@ async def test_legacy_run_keeps_single_year_teachers(session, done_run):
     assert (t.teacher_label, t.teacher_period, t.per_faculty_header) == ("單年教師數", "114", "C/D")
 
 
+async def test_funding_cell_explains_teacher_years_and_per_faculty(session, done_run):
+    from app.reports.provenance import funding_cell
+    import_funding(session, "113.xlsx", build_funding([(113, "國科會計畫", "管理學院", "資訊管理學系", 400000)]))
+    import_funding(session, "114.xlsx", build_funding([(114, "產學合作計畫", "管理學院", "資訊管理學系", 800000)]))
+    t = funding_table(session, done_run, "管理學院")
+    im = next(r for r in t.rows if r.ncu_dept == "資訊管理學系")
+    saved = {d["academic_year"]: d["count"] for d in _run_unit(session, done_run, "資訊管理學系").publication_teacher_details}
+    d = funding_cell(t, im, "teachers")
+    assert d.substituted == f"{saved[113]} + {saved[114]} = {im.teachers} 人年"
+    assert [s.label for s in d.sources] == ["113 學年度", "114 學年度"] and "教育部 113 學年" in d.sources[0].text
+    pf = funding_cell(t, im, "per_faculty")
+    assert pf.formula == t.per_faculty_formula and pf.missing_reason is None
+    assert pf.substituted == f"1,200,000 ÷ {im.teachers} = {money(im.per_faculty)}"
+    assert {s.label for s in pf.sources} >= {"經費", "D", "經分表"}
+    assert "國科會 1 件 400,000" in pf.sources[0].text and "產學 1 件 800,000" in pf.sources[0].text
+
+
+async def test_funding_cell_pending_names_missing_year(session, done_run):
+    from app.reports.provenance import funding_cell
+    from tests.run_helpers import remove_publication_teacher_year
+    remove_publication_teacher_year(_run_unit(session, done_run, "資訊管理學系"), 113)
+    session.commit()
+    import_funding(session, "113.xlsx", build_funding([(113, "國科會計畫", "管理學院", "資訊管理學系", 400000)]))
+    t = funding_table(session, done_run, "管理學院")
+    im = next(r for r in t.rows if r.ncu_dept == "資訊管理學系")
+    for column in ("teachers", "per_faculty"):
+        e = funding_cell(t, im, column)
+        assert "113 學年度" in e.missing_reason and e.substituted is None
+
+
+async def test_funding_cell_legacy_run_single_year(session, done_run):
+    import json
+    from app.reports.provenance import funding_cell
+    scope = json.loads(done_run.scope_json)
+    scope.pop("publication_teacher_years")
+    done_run.scope_json = json.dumps(scope)
+    session.commit()
+    import_funding(session, "f.xlsx", sample_funding())
+    t = funding_table(session, done_run, "管理學院")
+    im = next(r for r in t.rows if r.ncu_dept == "資訊管理學系")
+    assert funding_cell(t, im, "teachers").substituted == f"{im.teachers} 位"
+    assert funding_cell(t, im, "per_faculty").substituted == f"1,800,000 ÷ {im.teachers} = {money(im.per_faculty)}"
+
+
 async def test_years_outside_period_are_ignored(session, done_run):
     import_funding(session, "f.xlsx", build_funding([(109, "國科會計畫", "管理學院", "資訊管理學系", 5)]))
     assert not funding_table(session, done_run, "管理學院").has_data
@@ -221,7 +265,23 @@ def test_run_detail_funding_tab(client, web_done_run):
     r = client.get(f"/runs/{web_done_run}?ind=funding")
     assert "加總 (C=A+B)" in r.text and "師均經費 (C/D)" in r.text
     assert "1,800,000" in r.text and "計入的計畫明細" in r.text
+    assert r.text.count('class="ev-body"') >= 2 and "evidence?fund=per_faculty&amp;college=" in r.text and '<span class="ev-k">公式</span><span>C ÷ D</span>' in r.text
 
+
+
+def test_funding_evidence_drawer(client, web_done_run):
+    from urllib.parse import quote
+    import re
+    client.post("/funding/import", files={"file": ("經分表.xlsx", sample_funding())})
+    page = client.get(f"/runs/{web_done_run}?ind=funding").text
+    unit = re.search(r"evidence\?fund=per_faculty&amp;college=[^&]+&amp;unit=(\d+)", page).group(1)
+    base = f"/runs/{web_done_run}/evidence?college={quote('管理學院')}&unit={unit}"
+    r = client.get(base + "&fund=per_faculty")
+    assert r.status_code == 200 and "計入的計畫（" in r.text and "教育部對應明細" in r.text and "經分表列號" in r.text
+    r = client.get(base + "&fund=teachers")
+    assert r.status_code == 200 and "教育部對應明細" in r.text and "計入的計畫（" not in r.text
+    assert client.get(base + "&fund=bogus").status_code == 404
+    assert client.get(f"/runs/{web_done_run}/evidence?fund=teachers&college=x&unit={unit}").status_code == 404
 
 
 def test_funding_template_example_row_skipped_but_real_rows_imported():

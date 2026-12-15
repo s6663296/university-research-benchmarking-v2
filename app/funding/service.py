@@ -21,8 +21,9 @@ from app.db.models import FundingImport, FundingProject, Run, RunUnit, Unit
 from app.funding.parser import parse_funding
 from app.mapping.parser import is_ncu
 from app.mapping.service import units_of
+from app.reports.provenance import teacher_detail_text, teacher_text
 from app.runs.scope import RunConfig
-from app.teachers.service import teacher_count, teacher_counts, teacher_key
+from app.teachers.service import TeacherCount, teacher_count, teacher_counts, teacher_key
 from app.textnorm import norm_name
 
 ROC_OFFSET = 1911
@@ -110,6 +111,15 @@ def projects_of(session: Session, sources: dict[int, FundingImport]) -> list[Fun
 
 
 @dataclass
+class TeacherPart:
+    """教師數的一個學年度：人數（缺為 None）與來源說明，供逐格來源說明使用。"""
+    academic_year: int | None
+    count: int | None
+    text: str
+    detail: dict | None = None       # 教育部對應明細（academic_year、rows、override），明細抽屜用
+
+
+@dataclass
 class FundingRow:
     ncu_dept: str
     unit_id: int
@@ -121,6 +131,7 @@ class FundingRow:
     teachers: int | None = None
     teacher_manual: bool = False
     teacher_years: bool = False      # teachers 為經費年度的教師人年（新分析）；False 為單年教師數（舊分析）
+    teacher_parts: list["TeacherPart"] = field(default_factory=list)
     projects: list[FundingProject] = field(default_factory=list)
 
     @property
@@ -195,32 +206,41 @@ def count_text(value: Decimal) -> str:
     return f"{value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)}"
 
 
+def _live_part(tc: TeacherCount, year: int, column: str) -> TeacherPart:
+    detail = dict(academic_year=year, column=column, rows=tc.rows, override=tc.override)
+    return TeacherPart(year, tc.value, teacher_detail_text(detail), detail)
+
+
 def _teachers(session: Session, run: Run, unit: Unit, run_units: dict[int, RunUnit],
-              years: list[int]) -> tuple[int | None, bool]:
+              years: list[int]) -> tuple[int | None, bool, list[TeacherPart]]:
     """經費師均的教師數。新分析：經費年度（民國年 = 學年度）的教師數加總，分析中有這個單位就用建立分析時
     保存的逐年人數，否則依分析設定查教育部資料；任一年缺人數即為待確認。舊分析：單年教師數。"""
     ru = run_units.get(unit.id)
     if not run.uses_teacher_years:
         if ru is not None:
-            return ru.teacher_count, ru.teacher_source.startswith("manual")
+            detail = json.loads(ru.teacher_detail_json) if ru.teacher_detail_json else None
+            return (ru.teacher_count, ru.teacher_source.startswith("manual"),
+                    [TeacherPart(run.academic_year, ru.teacher_count, teacher_text(ru), detail)])
         if run.teacher_import_id is None:
-            return None, False
+            return None, False, [TeacherPart(None, None, "分析未設定教育部教師數資料")]
         tc = teacher_count(session, run.teacher_import_id, run.academic_year, run.teacher_column, *teacher_key(unit))
-        return tc.value, tc.source == "manual"
+        return (tc.value, tc.source == "manual",
+                [_live_part(tc, run.academic_year, run.teacher_column)])
     saved = {d["academic_year"]: d for d in ru.publication_teacher_details} if ru is not None else {}
-    counts, manual = [], False
+    parts, manual = [], False
     for year in years:
         if year in saved:
-            counts.append(saved[year]["count"])
+            parts.append(TeacherPart(year, saved[year]["count"], teacher_detail_text(saved[year]), saved[year]))
             manual = manual or bool(saved[year].get("override"))
         elif ru is None and run.teacher_import_id is not None:
             tc = teacher_counts(session, run.teacher_import_id, year, run.teacher_column, [teacher_key(unit)])
             tc = next(iter(tc.values()))
-            counts.append(tc.value)
+            parts.append(_live_part(tc, year, run.teacher_column))
             manual = manual or tc.source == "manual"
         else:
-            counts.append(None)
-    return (None if None in counts else sum(counts)), manual
+            parts.append(TeacherPart(year, None, "本次分析沒有保存這個學年度的教師數"))
+    counts = [p.count for p in parts]
+    return (None if None in counts else sum(counts)), manual, parts
 
 
 def funding_table(session: Session, run: Run, college: str) -> FundingTable:
@@ -233,9 +253,9 @@ def funding_table(session: Session, run: Run, college: str) -> FundingTable:
     for unit in units_of(session, run.mapping_version_id):
         if not is_ncu(unit.school) or unit.ncu_college != college:
             continue
-        teachers, manual = _teachers(session, run, unit, run_units, years)
+        teachers, manual, parts = _teachers(session, run, unit, run_units, years)
         row = FundingRow(unit.ncu_dept, unit.id, years=max(len(years), 1), teachers=teachers, teacher_manual=manual,
-                         teacher_years=run.uses_teacher_years)
+                         teacher_years=run.uses_teacher_years, teacher_parts=parts)
         target = norm_name(unit.ncu_dept)
         for p in projects:
             kind = category_of(p.main_category)
