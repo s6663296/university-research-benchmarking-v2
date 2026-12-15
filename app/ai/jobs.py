@@ -1,6 +1,7 @@
 """背景產生 AI 摘要：逐筆呼叫，單筆失敗記錄後繼續。"""
 
 import asyncio
+import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -82,6 +83,20 @@ class AiJobManager:
 
     def _one(self, run_id: int, kind: str, key: str, writer: SummaryWriter,
              tone: str, model: str, instruction: str) -> None:
+        before = getattr(writer, "tokens", 0)
+        try:
+            self._write(run_id, kind, key, writer, tone, model, instruction)
+        finally:  # 失敗（例如拒答）也已計費，照樣記到這個分析的「API 使用」
+            if spent := getattr(writer, "tokens", 0) - before:
+                with self.session_factory() as session:
+                    run = session.get(Run, run_id)
+                    usage = json.loads(run.api_usage_json or "{}")
+                    usage["claude"] = usage.get("claude", 0) + spent
+                    run.api_usage_json = json.dumps(usage)
+                    session.commit()
+
+    def _write(self, run_id: int, kind: str, key: str, writer: SummaryWriter,
+               tone: str, model: str, instruction: str) -> None:
         with self.session_factory() as session:
             run = session.get(Run, run_id)
             if kind == "charts":

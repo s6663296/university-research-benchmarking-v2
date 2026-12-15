@@ -76,12 +76,14 @@ async def test_run_records_api_usage_and_accumulates(session, session_factory, r
     usage = json.loads(session.get(Run, run.id).api_usage_json)
     assert set(usage) == {"scopus", "abstract", "scival", "citation_overview"}
     assert usage == {api: client.usage[api] for api in usage} and usage["scopus"] > 0 and usage["scival"] > 0
-    # 重抓不走快取：用量累加在同一個分析上
+    # 重抓不走快取：用量累加在同一個分析上，期間產生 AI 摘要的 Claude 用量也保留
+    session.get(Run, run.id).api_usage_json = json.dumps(usage | {"claude": 99})
+    session.commit()
     again = fake_client()
     await execute_run(run.id, session_factory, again, use_cache=False)
     session.expire_all()
     total = json.loads(session.get(Run, run.id).api_usage_json)
-    assert total == {api: usage[api] + again.usage[api] for api in usage}
+    assert total == {api: usage[api] + again.usage[api] for api in usage} | {"claude": 99}
 
 
 def test_history_shows_api_usage_column(client, web_done_run):
@@ -176,6 +178,18 @@ def test_numbers_close_gaps_right_after_delete_even_while_another_run_is_running
     text = client.get("/runs").text
     assert f'<span class="run-no">#2</span> <a href="/r/{third_uid}"' in text and "#3" not in text
     assert client.get(f"/r/{third_uid}", follow_redirects=False).headers["location"] == f"/runs/{third_id}"
+
+
+def test_history_shows_claude_tokens_in_same_cell(client, web_done_run):
+    factory = client.app.state.session_factory
+    with factory() as s:
+        s.get(Run, web_done_run).api_usage_json = json.dumps({"scopus": 10, "scival": 5, "claude": 12345})
+        old = make_run(s)
+        old.api_usage_json = json.dumps({"claude": 7})
+        s.commit()
+    text = client.get("/runs").text
+    assert ">15</span>" in text and "12,345 tokens" in text  # Elsevier 總數不含 Claude
+    assert "7 tokens" in text and "這個分析建立時尚未記錄 API 用量" in text  # 只有 Claude 用量的舊分析
 
 
 def test_history_shows_citation_overview_usage(client, web_done_run):

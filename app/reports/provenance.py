@@ -368,3 +368,40 @@ class Explainer:
                      rank=getattr(self.results.get((u, comparison, indicator_id)), "rank", None), me=u == unit_id)
                 for u in members]
         return sorted(rows, key=lambda r: (r["value"] is None, -(r["value"] or 0)))
+
+
+def funding_cell(table, row, column: Literal["teachers", "per_faculty"]) -> Explanation:
+    """計畫經費表的教師數 (D) 與師均經費格：table、row 為 app.funding.service 的 FundingTable、FundingRow。"""
+    from app.funding.service import funding_files_text, money
+    parts = row.teacher_parts
+    missing = [p for p in parts if p.count is None]
+    reason = None
+    if missing:
+        reason = "缺 " + "、".join(f"{p.academic_year} 學年度" if p.academic_year else p.text for p in missing) + "教師數"
+    elif row.teachers == 0:
+        reason = f"{table.teacher_label}為 0"
+    teacher_sources = [Source(f"{p.academic_year} 學年度" if p.academic_year else "D", p.text) for p in parts]
+
+    if column == "teachers":
+        e = Explanation(title=f"{table.teacher_label} (D)　{row.ncu_dept}", missing_reason=None if row.teachers else reason)
+        if row.teachers is not None:
+            if table.teacher_years:
+                e.formula = "經費年度各學年度教師數加總"
+                e.substituted = (" + ".join(str(p.count) for p in parts) + f" = {row.teachers} 人年"
+                                 if len(parts) > 1 else f"{row.teachers} 人年")
+            else:
+                e.substituted = f"{row.teachers} 位"
+        e.sources = teacher_sources
+        return e
+
+    total = row.nstc_amount + row.industry_amount if table.teacher_years else row.total_avg
+    e = Explanation(title=f"師均經費 ({table.per_faculty_header})　{row.ncu_dept}", formula=table.per_faculty_formula,
+                    missing_reason=reason)
+    if row.per_faculty is not None:
+        e.substituted = f"{money(total)} ÷ {row.teachers} = {money(row.per_faculty)}"
+    years = "、".join(map(str, table.years))
+    e.sources = [Source("經費", f"國科會 {row.nstc_count} 件 {money(row.nstc_amount)}、"
+                              f"產學 {row.industry_count} 件 {money(row.industry_amount)}（{years} 年度）"),
+                 Source("D", "；".join(f"{s.label}：{s.text}" if s.label != "D" else s.text for s in teacher_sources)),
+                 Source("經分表", funding_files_text(table))]
+    return e

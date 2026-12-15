@@ -128,8 +128,8 @@
       <td class="num">{{ money(r.nstc_avg) }}</td>
       <td class="num">{{ money(r.industry_avg) }}</td>
       <td class="num">{{ money(r.total_avg) }}</td>
-      <td class="num">{% if r.teachers is none %}<span class="pending">待確認</span>{% else %}{{ r.teachers }}{% if r.teacher_manual %}<span title="人工修改">*</span>{% endif %}{% endif %}</td>
-      <td class="num">{% if r.per_faculty is none %}<span class="pending">待確認</span>{% else %}{{ money(r.per_faculty) }}{% endif %}</td>
+      <td class="num">{% if r.teachers is none %}<span class="pending">待確認</span>{% else %}{{ r.teachers }}{% if r.teacher_manual %}<span title="人工修改">*</span>{% endif %}{% endif %}{{ ev(funding_cell(t, r, "teachers"), run.id, "/runs/%d/evidence?fund=teachers&college=%s&unit=%d" % (run.id, t.college | urlencode, r.unit_id)) }}</td>
+      <td class="num">{% if r.per_faculty is none %}<span class="pending">待確認</span>{% else %}{{ money(r.per_faculty) }}{% endif %}{{ ev(funding_cell(t, r, "per_faculty"), run.id, "/runs/%d/evidence?fund=per_faculty&college=%s&unit=%d" % (run.id, t.college | urlencode, r.unit_id)) }}</td>
     </tr>
     {% endfor %}
   </table>

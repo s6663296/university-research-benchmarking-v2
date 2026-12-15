@@ -148,7 +148,8 @@ def fake_client(create):
 
 
 def response(text="", stop_reason="end_turn"):
-    return SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)])
+    usage = SimpleNamespace(input_tokens=100, cache_creation_input_tokens=None, cache_read_input_tokens=20, output_tokens=5)
+    return SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)], usage=usage)
 
 
 def status_error(cls, status):
@@ -175,6 +176,33 @@ def test_claude_writer_maps_errors():
     with pytest.raises(AiError) as e:
         ClaudeWriter("key", "m", client=fake_client(lambda **kw: response(stop_reason="refusal"))).write("s", {})
     assert e.value.message == "模型拒絕產生這段文字"
+
+
+def test_claude_writer_counts_tokens_even_on_refusal():
+    writer = ClaudeWriter("key", "m", client=fake_client(lambda **kw: response(stop_reason="refusal")))
+    with pytest.raises(AiError):
+        writer.write("s", {})
+    assert writer.tokens == 125
+
+
+async def test_job_adds_claude_tokens_to_run_usage(session, session_factory, done_run):
+    done_run.api_usage_json = json.dumps({"scopus": 3})
+    session.commit()
+    writer = FakeWriter(fail_on={DEPT})
+    writer.tokens = 0
+    real_write = writer.write
+
+    def write(system, payload):
+        writer.tokens += 10
+        return real_write(system, payload)
+
+    writer.write = write
+    manager = AiJobManager(session_factory, lambda: writer)
+    manager.start(done_run.id)
+    await manager.tasks[done_run.id]
+    session.expire_all()
+    n = len(service.targets(session, done_run))
+    assert json.loads(done_run.api_usage_json) == {"scopus": 3, "claude": 10 * n}  # 失敗的那筆也計入
 
 
 def test_claude_writer_missing_key_does_not_call_client():

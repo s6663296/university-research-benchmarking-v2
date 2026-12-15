@@ -215,9 +215,10 @@ async def execute_run(run_id: int, session_factory: sessionmaker[Session], clien
     def save_usage(s: Session) -> None:
         """把 client 新增的請求數累加到分析的 api_usage_json（接續、重抓會一直累加）。"""
         run = s.get(Run, run_id)
-        usage = Counter(json.loads(run.api_usage_json or "{}"))
+        stored = json.loads(run.api_usage_json or "{}")
+        usage = Counter({api: stored.get(api, 0) for api in API_LABELS})
         usage.update(client.usage - saved_usage)
-        run.api_usage_json = json.dumps({api: usage[api] for api in API_LABELS})
+        run.api_usage_json = json.dumps(stored | {api: usage[api] for api in API_LABELS})  # 保留 Claude 等其他用量
         saved_usage.clear()
         saved_usage.update(client.usage)
 

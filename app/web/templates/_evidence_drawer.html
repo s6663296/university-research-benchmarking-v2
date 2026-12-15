@@ -32,6 +32,17 @@
 </div>
 
 {% elif kind == "teachers" %}
+{% if projects is not none %}
+<h3>計入的計畫（{{ projects | length }} 件）</h3>
+{% if projects %}
+<div class="table-scroll" role="region" aria-label="計入的計畫" tabindex="0">
+<table>
+  <tr><th>年度</th><th>計畫主類</th><th>計畫名稱</th><th>主持人</th><th class="num">經費總額</th><th class="num">經分表列號</th></tr>
+  {% for p in projects %}<tr><td>{{ p.year }}</td><td>{{ p.main_category }}</td><td>{{ p.title or "" }}</td><td>{{ p.pi or "" }}</td><td class="num">{{ money(p.amount) }}</td><td class="num">{{ p.row }}</td></tr>{% endfor %}
+</table>
+</div>
+{% endif %}
+{% endif %}
 <h3>教育部對應明細</h3>
 {% if not details %}
 <p class="muted">無對應明細</p>

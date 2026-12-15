@@ -27,7 +27,7 @@ from app.reports.package import write_all_packages, write_dept_package
 from app.reports.pptx_report import ReportBuilder, build_dept_report, report_filename
 from app.reports.slide_preview import deck_preview
 from app.reports.xlsx_report import build_run_workbook
-from app.reports.provenance import Explainer, columns_of, evidence_papers
+from app.reports.provenance import Explainer, columns_of, evidence_papers, funding_cell
 from app.reports.tables import SUMMARY_INDICATORS, fmt, indicator_table, summary_table
 from app.reports.trends import CITATION_BASED, RECENT_NOTE, TREND_INDICATORS, fmt_trend, trend_chart, trend_label
 from app.runs.anomaly import KIND_HINTS, KIND_LABELS, resolve_anomaly
@@ -313,7 +313,7 @@ def result_context(session: Session, run: Run, ind: str, sel: str = "", grp: int
         report_depts=RunConfig.from_json(run.scope_json).ncu_depts,
         funding=[(t, funding_notes(t)) for t in (funding_table(session, run, c) for c in run_colleges(session, run))]
         if ind == "funding" else [],
-        money=money, count_text=count_text,
+        money=money, count_text=count_text, funding_cell=funding_cell,
         college_names=run_colleges(session, run),
         # 已產生且仍是最新的全院總結才能下載；其餘學院只列名稱
         college_ready={c for c in run_colleges(session, run) if _ai_text(session, run, "college", c) is not None}
@@ -360,9 +360,11 @@ async def save_report_trend_chart(request: Request, run_id: int, grp: int = 0,
 
 @router.get("/runs/{run_id}/evidence")
 def evidence(request: Request, run_id: int, unit: int = 0, cmp: str = "", ind: str = "", col: str = "",
-             session: Session = Depends(get_session)):
-    """逐格來源明細（點擊可查的格子）：逐篇論文、教育部教師數或同組名次。"""
+             fund: str = "", college: str = "", session: Session = Depends(get_session)):
+    """逐格來源明細（點擊可查的格子）：逐篇論文、教育部教師數或同組名次；fund 為計畫經費表的格子。"""
     run = get_run(session, run_id)
+    if fund:
+        return _funding_evidence(request, session, run, college, unit, fund)
     explainer = Explainer(session, run.id)
     if (ind not in BY_ID or col not in columns_of(BY_ID[ind]) or unit not in explainer.run_units
             or (unit, cmp, ind) not in explainer.results):
@@ -386,6 +388,19 @@ def evidence(request: Request, run_id: int, unit: int = 0, cmp: str = "", ind: s
     elif ctx["kind"] == "group":
         ctx.update(group=explainer.group_rows(unit, cmp, ind))
     return render(request, "_evidence_drawer.html", fmt=fmt, **ctx)
+
+
+def _funding_evidence(request: Request, session: Session, run, college: str, unit: int, column: str):
+    """計畫經費表的明細：教師數 (D) 列各學年度的教育部對應；師均經費另列計入的計畫。"""
+    row = None
+    if column in ("teachers", "per_faculty") and college in run_colleges(session, run):
+        table = funding_table(session, run, college)
+        row = next((r for r in table.rows if r.unit_id == unit), None)
+    if row is None:
+        return render(request, "_evidence_drawer.html", status_code=404, e=None)
+    return render(request, "_evidence_drawer.html", e=funding_cell(table, row, column), run=run, kind="teachers",
+                  details=[p.detail for p in row.teacher_parts if p.detail],
+                  projects=row.projects if column == "per_faculty" else None, money=money)
 
 
 @router.post("/runs/{run_id}/anomalies/{anomaly_id}")
