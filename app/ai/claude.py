@@ -67,6 +67,7 @@ class ClaudeWriter:
         self.model = model
         self.effort = effort
         self._client = client
+        self.tokens = 0  # 累計用掉的 token（輸入、快取、輸出合計），不分模型所以不必維護單價
 
     def _get_client(self):
         if self._client is None:
@@ -95,6 +96,9 @@ class ClaudeWriter:
             raise AiError("無法連線到 Claude，請檢查網路") from None
         except anthropic.APIStatusError as e:
             raise AiError(f"Claude 服務錯誤（{e.status_code}）") from None
+        u = response.usage
+        self.tokens += sum(getattr(u, f, None) or 0 for f in (
+            "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
         if response.stop_reason == "refusal":
             raise AiError("模型拒絕產生這段文字")
         text = next((b.text for b in response.content if b.type == "text"), "")

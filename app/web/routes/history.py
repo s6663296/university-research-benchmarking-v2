@@ -24,7 +24,7 @@ RESUMABLE = {"interrupted", "stopped", "failed"}  # 未在背景執行、可從�
 def api_usage(run: Run) -> list[tuple[str, int]] | None:
     """None：這個分析在開始記錄用量之前建立；空串列：全部取自快取，沒有用到額度。"""
     usage = json.loads(run.api_usage_json or "{}")
-    if not usage:
+    if not usage.keys() & USAGE_LABELS.keys():  # 只有 Claude 用量也算沒記錄 Elsevier
         return None
     return [(label, usage[api]) for api, label in USAGE_LABELS.items() if usage.get(api)]
 
@@ -40,6 +40,7 @@ def run_summaries(session: Session, limit: int | None = None) -> list[dict]:
             Anomaly.run_id == run.id, Anomaly.status != "confirmed"))
         out.append(dict(run=run, status=RUN_STATUS.get(run.status, run.status), open=open_count, resumable=run.status in RESUMABLE,
                         depts=cfg.ncu_depts, usage=api_usage(run),
+                        claude=json.loads(run.api_usage_json or "{}").get("claude"),
                         comparisons="、".join(COMPARISON_LABELS[c] for c in sorted(cfg.comparisons))))
     return out
 
