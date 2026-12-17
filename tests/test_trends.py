@@ -132,12 +132,13 @@ async def test_workbook_trend_sheet(session, done_run, tmp_path):
 def test_trend_tab_and_toggle(client, web_done_run):
     text = client.get(f"/runs/{web_done_run}", params={"ind": "trend"}).text
     assert "逐年趨勢" in text and "<svg" in text and "論文總篇數（逐年篇數）" in text
-    assert "系所簡報目前不含逐年趨勢" in text
+    assert 'name="report_trends" value="1" onchange' in text                            # 未勾選「放入系所簡報」
     r = client.post(f"/runs/{web_done_run}/report-trends?grp=1", data={"report_trends": "1"},
                     follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].endswith("ind=trend&grp=1")
     text = client.get(f"/runs/{web_done_run}", params={"ind": "trend", "grp": 1}).text
-    assert "系所簡報已加入「逐年趨勢」章" in text and "管理學院內系所比較" in text
+    assert 'name="report_trends" value="1" checked' in text
+    assert '<option value="1" selected>管理學院內系所比較</option>' in text
 
 
 def test_trend_tab_bad_group_falls_back(client, web_done_run):

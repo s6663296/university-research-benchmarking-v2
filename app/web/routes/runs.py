@@ -37,7 +37,7 @@ from app.runs.service import create_run, mapping_schools, validate_run_period
 from app.teachers.moe import import_years, latest_import
 from app.web.deps import get_session, render
 from app.web.live import watch_url
-from app.web.trend_svg import bar_svg, series_colors, trend_svg
+from app.web.trend_svg import bar_svg, trend_svg, web_colors
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -272,9 +272,15 @@ def trend_context(session: Session, run: Run, explainer: Explainer, grp: int) ->
                 svg = bar_svg(chart, overall)
             else:
                 svg = trend_svg(chart)
-            charts.append(dict(chart=chart, svg=svg, colors=series_colors(chart),
+            charts.append(dict(chart=chart, svg=svg, colors=web_colors(chart),
                                title=trend_label(chart.indicator), recent=ind_id in CITATION_BASED))
-    return dict(trend_groups=[GROUP_TITLES[g.comparison].format(g.key) for g in groups], trend_grp=grp,
+    # 群組選單：對標學校各系所歸在一個 optgroup，選項只寫系所名；院內、自訂各自一項
+    menu: dict[str, list[tuple[int, str]]] = {}
+    for i, g in enumerate(groups):
+        bench = g.comparison == "benchmark"
+        menu.setdefault("對標學校比較" if bench else "", []).append(
+            (i, g.key if bench else GROUP_TITLES[g.comparison].format(g.key)))
+    return dict(trend_groups=menu, trend_grp=grp,
                 trend_charts=charts, fmt_trend=fmt_trend, recent_note=RECENT_NOTE,
                 report_trends=get_setting(session, "report_trends"),
                 report_trend_chart=style)
